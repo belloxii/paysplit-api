@@ -9,4 +9,5 @@ public interface KycSessionRepository extends JpaRepository<KycSessionEntity, UU
     Optional<KycSessionEntity> findFirstByUserIdOrderByCreatedAtDesc(UUID userId);
     Optional<KycSessionEntity> findFirstByUserIdAndStatusInOrderByCreatedAtDesc(UUID userId, Collection<String> statuses);
     Optional<KycSessionEntity> findByReferenceId(String referenceId);
+    long countByStatus(String status);
 }
