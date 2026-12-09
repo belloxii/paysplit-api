@@ -73,7 +73,7 @@ public class WalletService {
                 java.util.Map.of("depositId", deposit.getId().toString(),
                         "amountMinor", deposit.getAmountMinor(),
                         "allocatedMinor", run.getTotalAllocatedMinor(),
-                        "availableMinor", run.getRemainingMinor()));
+                        "availableMinor", available.getBalanceMinor()));
     }
 
 

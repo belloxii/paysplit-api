@@ -11,6 +11,7 @@ import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
 import com.paysplit.api.wallet.WalletAccountEntity;
 import com.paysplit.api.wallet.WalletAccountRepository;
+import com.paysplit.api.notifications.NotificationService;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -39,16 +40,18 @@ public class AllocationPayoutDispatcher {
     private final FlutterwaveTransferService transfers;
     private final AllocationPayoutClaimService claims;
     private final AuditEventService auditEvents;
+    private final NotificationService notifications;
 
     public AllocationPayoutDispatcher(AllocationEntryRepository entries,
             AllocationRunRepository runs, AppUserRepository users,
             BeneficiaryRepository beneficiaries, WalletAccountRepository wallets,
             KycSessionRepository kycSessions, FlutterwaveTransferService transfers,
-            AllocationPayoutClaimService claims, AuditEventService auditEvents) {
+            AllocationPayoutClaimService claims, AuditEventService auditEvents,
+            NotificationService notifications) {
         this.entries = entries; this.runs = runs; this.users = users;
         this.beneficiaries = beneficiaries; this.wallets = wallets;
         this.kycSessions = kycSessions; this.transfers = transfers;
-        this.claims = claims; this.auditEvents = auditEvents;
+        this.claims = claims; this.auditEvents = auditEvents; this.notifications = notifications;
     }
 
     @Scheduled(fixedDelayString = "${app.payout.dispatch-interval-ms:15000}")
@@ -156,6 +159,8 @@ public class AllocationPayoutDispatcher {
         } catch (ResponseStatusException exception) {
             if (exception.getStatusCode().isSameCodeAs(HttpStatus.FORBIDDEN)) {
                 entry.markBlockedKyc();
+                notifications.create(run.getUserId(), "KYC", "Identity verification required",
+                        "A salary payout is waiting in your Available wallet. Complete identity verification to release it.");
             } else if (exception.getStatusCode() == HttpStatus.SERVICE_UNAVAILABLE
                     || exception.getStatusCode().is5xxServerError()) {
                 entry.markPendingTransfer();
