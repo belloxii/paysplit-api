@@ -129,6 +129,15 @@ public class DepositService {
         return toResponse(deposit, run, newEntries);
     }
 
+
+    @Transactional(readOnly = true)
+    public DepositResponse get(String email, UUID depositId) {
+        UUID userId = requireUser(email).getId();
+        DepositEntity deposit = deposits.findByIdAndUserId(depositId, userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Deposit not found."));
+        return toResponse(deposit);
+    }
+
     @Transactional(readOnly = true)
     public List<DepositResponse> list(String email) {
         UUID userId = requireUser(email).getId();
