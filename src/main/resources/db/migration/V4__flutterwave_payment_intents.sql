@@ -5,7 +5,7 @@ CREATE TABLE payment_intent (
     idempotency_key VARCHAR(160) NOT NULL,
     payload_fingerprint VARCHAR(128) NOT NULL,
     amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
-    currency CHAR(3) NOT NULL DEFAULT 'NGN',
+    currency VARCHAR(3) NOT NULL DEFAULT 'NGN',
     status VARCHAR(30) NOT NULL,
     checkout_url TEXT,
     provider_transaction_id VARCHAR(80),
