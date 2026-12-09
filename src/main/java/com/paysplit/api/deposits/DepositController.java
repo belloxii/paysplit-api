@@ -2,11 +2,13 @@ package com.paysplit.api.deposits;
 
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -25,6 +27,11 @@ public class DepositController {
     @GetMapping
     public List<DepositResponse> list(@AuthenticationPrincipal UserDetails principal) {
         return service.list(principal.getUsername());
+    }
+
+    @GetMapping("/{id}")
+    public DepositResponse get(@AuthenticationPrincipal UserDetails principal, @PathVariable UUID id) {
+        return service.get(principal.getUsername(), id);
     }
 
     @PostMapping("/simulate")

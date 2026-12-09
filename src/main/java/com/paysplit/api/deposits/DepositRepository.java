@@ -9,5 +9,7 @@ public interface DepositRepository extends JpaRepository<DepositEntity, UUID> {
 
     Optional<DepositEntity> findByUserIdAndIdempotencyKey(UUID userId, String idempotencyKey);
 
+    Optional<DepositEntity> findByIdAndUserId(UUID id, UUID userId);
+
     List<DepositEntity> findAllByUserIdOrderByReceivedAtDesc(UUID userId);
 }

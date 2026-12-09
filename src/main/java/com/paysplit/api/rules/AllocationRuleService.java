@@ -1,6 +1,7 @@
 package com.paysplit.api.rules;
 
 import com.paysplit.api.audit.AuditEventService;
+import com.paysplit.api.beneficiaries.BeneficiaryRepository;
 import com.paysplit.api.allocation.AllocationCalculator;
 import com.paysplit.api.allocation.AllocationPreview;
 import com.paysplit.api.allocation.AllocationRuleInput;
@@ -21,16 +22,19 @@ public class AllocationRuleService {
     private static final long MAX_BASIS_POINTS = 10_000L;
 
     private final AllocationRuleRepository rules;
+    private final BeneficiaryRepository beneficiaries;
     private final AppUserRepository users;
     private final AllocationCalculator calculator;
     private final AuditEventService auditEvents;
 
     public AllocationRuleService(
             AllocationRuleRepository rules,
+            BeneficiaryRepository beneficiaries,
             AppUserRepository users,
             AllocationCalculator calculator,
             AuditEventService auditEvents) {
         this.rules = rules;
+        this.beneficiaries = beneficiaries;
         this.users = users;
         this.calculator = calculator;
         this.auditEvents = auditEvents;
@@ -49,6 +53,7 @@ public class AllocationRuleService {
     public AllocationRuleResponse create(String email, AllocationRuleRequest request) {
         AppUser user = requireUser(email);
         validateValue(request.type(), request.value());
+        validateDestination(user.getId(), request.destinationType(), request.destinationReference());
         AllocationRuleEntity saved = rules.save(new AllocationRuleEntity(
                 user.getId(),
                 request.name().trim(),
@@ -69,6 +74,7 @@ public class AllocationRuleService {
             String email, UUID ruleId, AllocationRuleRequest request) {
         UUID userId = requireUser(email).getId();
         validateValue(request.type(), request.value());
+        validateDestination(userId, request.destinationType(), request.destinationReference());
         AllocationRuleEntity rule = findOwnedRule(ruleId, userId);
         rule.update(
                 request.name().trim(),
@@ -105,7 +111,9 @@ public class AllocationRuleService {
                         rule.getType(),
                         rule.getValue(),
                         rule.getPriority(),
-                        rule.isEnabled()
+                        rule.isEnabled(),
+                        rule.getDestinationType(),
+                        rule.getDestinationReference()
                 ))
                 .toList();
         try {
@@ -125,6 +133,36 @@ public class AllocationRuleService {
         return rules.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Allocation rule was not found."));
+    }
+
+    private void validateDestination(UUID userId, String destinationType, String destinationReference) {
+        String type = destinationType == null ? "" : destinationType.trim().toUpperCase(java.util.Locale.ROOT);
+        if ("BENEFICIARY".equals(type)) {
+            if (destinationReference == null || destinationReference.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "A beneficiary must be selected for beneficiary payout rules.");
+            }
+            UUID beneficiaryId;
+            try {
+                beneficiaryId = UUID.fromString(destinationReference.trim());
+            } catch (IllegalArgumentException exception) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "The beneficiary reference is invalid.", exception);
+            }
+            if (beneficiaries.findByIdAndUserId(beneficiaryId, userId).isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "The selected beneficiary does not belong to this account.");
+            }
+            return;
+        }
+        if ("LABEL".equals(type) || "WALLET".equals(type)) {
+            if (destinationReference != null && !destinationReference.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Wallet destinations cannot contain a beneficiary reference.");
+            }
+            return;
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported allocation destination type.");
     }
 
     private void validateValue(AllocationRuleType type, long value) {

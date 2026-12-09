@@ -8,6 +8,8 @@ import com.paysplit.api.rules.AllocationRuleEntity;
 import com.paysplit.api.rules.AllocationRuleRepository;
 import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
+import com.paysplit.api.wallet.WalletService;
+import com.paysplit.api.notifications.NotificationService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -30,6 +32,8 @@ public class DepositService {
     private final AllocationEntryRepository entries;
     private final AllocationCalculator calculator;
     private final AuditEventService auditEvents;
+    private final WalletService walletService;
+    private final NotificationService notifications;
 
     public DepositService(
             AppUserRepository users,
@@ -38,7 +42,9 @@ public class DepositService {
             AllocationRunRepository runs,
             AllocationEntryRepository entries,
             AllocationCalculator calculator,
-            AuditEventService auditEvents) {
+            AuditEventService auditEvents,
+            WalletService walletService,
+            NotificationService notifications) {
         this.users = users;
         this.deposits = deposits;
         this.rules = rules;
@@ -46,6 +52,8 @@ public class DepositService {
         this.entries = entries;
         this.calculator = calculator;
         this.auditEvents = auditEvents;
+        this.walletService = walletService;
+        this.notifications = notifications;
     }
 
     @Transactional
@@ -73,7 +81,9 @@ public class DepositService {
                         rule.getType(),
                         rule.getValue(),
                         rule.getPriority(),
-                        rule.isEnabled()
+                        rule.isEnabled(),
+                        rule.getDestinationType(),
+                        rule.getDestinationReference()
                 ))
                 .toList();
 
@@ -105,7 +115,10 @@ public class DepositService {
                         UUID.fromString(line.ruleId()),
                         line.name(),
                         line.amountMinor(),
-                        request.currency()
+                        request.currency(),
+                        line.destinationType(),
+                        line.destinationReference(),
+                        "SIMULATED"
                 ))
                 .toList();
         entries.saveAll(newEntries);
@@ -115,10 +128,24 @@ public class DepositService {
                         "currency", deposit.getCurrency(),
                         "totalAllocatedMinor", run.getTotalAllocatedMinor(),
                         "remainingMinor", run.getRemainingMinor(),
+                        "skippedRuleCount", preview.skippedRules().size(),
+                        "skippedRules", preview.skippedRules().stream().map(skipped -> Map.of(
+                                "ruleId", skipped.ruleId(), "name", skipped.name(),
+                                "requestedAmountMinor", skipped.requestedAmountMinor(),
+                                "reason", skipped.reason())).toList(),
                         "source", deposit.getSource()
                 ));
 
         return toResponse(deposit, run, newEntries);
+    }
+
+
+    @Transactional(readOnly = true)
+    public DepositResponse get(String email, UUID depositId) {
+        UUID userId = requireUser(email).getId();
+        DepositEntity deposit = deposits.findByIdAndUserId(depositId, userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Deposit not found."));
+        return toResponse(deposit);
     }
 
     @Transactional(readOnly = true)
@@ -128,6 +155,68 @@ public class DepositService {
                 .stream()
                 .map(this::toResponse)
                 .toList();
+    }
+
+
+    /**
+     * Records a real collection only after the Flutterwave transaction has been
+     * verified server-to-server. Allocation entries are PLANNED, not transfers.
+     */
+    @Transactional
+    public DepositResponse recordFlutterwaveDeposit(String email, String txRef, long amountMinor) {
+        AppUser user = requireUser(email);
+        if (txRef == null || txRef.isBlank() || amountMinor <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Verified payment details are invalid.");
+        }
+        String key = "flutterwave:" + txRef.trim();
+        String fingerprint = fingerprint(user.getId(), amountMinor, "NGN");
+        var existing = deposits.findByUserIdAndIdempotencyKey(user.getId(), key);
+        if (existing.isPresent()) {
+            DepositEntity prior = existing.get();
+            if (!prior.getPayloadFingerprint().equals(fingerprint)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "This Flutterwave reference was already recorded with different payment details.");
+            }
+            return toResponse(prior);
+        }
+
+        List<AllocationRuleInput> inputs = rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(user.getId())
+                .stream()
+                .map(rule -> new AllocationRuleInput(rule.getId().toString(), rule.getName(),
+                        rule.getType(), rule.getValue(), rule.getPriority(), rule.isEnabled()))
+                .toList();
+        AllocationPreview preview;
+        try {
+            preview = calculator.preview(amountMinor, inputs);
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    exception.getMessage(), exception);
+        }
+
+        DepositEntity deposit = deposits.save(new DepositEntity(
+                user.getId(), amountMinor, "NGN", "FLUTTERWAVE", txRef.trim(),
+                key, fingerprint, "SUCCESSFUL"));
+        AllocationRunEntity run = runs.save(new AllocationRunEntity(
+                deposit.getId(), user.getId(), preview.totalAllocatedMinor(),
+                preview.remainingMinor(), "PLANNED"));
+        List<AllocationEntryEntity> plannedEntries = preview.allocations().stream()
+                .map(line -> new AllocationEntryEntity(run.getId(), UUID.fromString(line.ruleId()),
+                        line.name(), line.amountMinor(), "NGN", line.destinationType(), line.destinationReference(), "PLANNED"))
+                .toList();
+        entries.saveAll(plannedEntries);
+        walletService.postVerifiedDeposit(user.getId(), deposit, run, plannedEntries);
+        notifications.create(user.getId(), "DEPOSIT", "Deposit received",
+                "A verified Flutterwave deposit was added to your PaySplit wallets.");
+        auditEvents.record(user.getId(), "DEPOSIT", deposit.getId(), "FLUTTERWAVE_DEPOSIT_VERIFIED",
+                Map.of("txRef", txRef, "amountMinor", amountMinor, "currency", "NGN",
+                        "totalAllocatedMinor", run.getTotalAllocatedMinor(),
+                        "remainingMinor", run.getRemainingMinor(),
+                        "skippedRuleCount", preview.skippedRules().size(),
+                        "skippedRules", preview.skippedRules().stream().map(skipped -> Map.of(
+                                "ruleId", skipped.ruleId(), "name", skipped.name(),
+                                "requestedAmountMinor", skipped.requestedAmountMinor(),
+                                "reason", skipped.reason())).toList()));
+        return toResponse(deposit, run, plannedEntries);
     }
 
     private DepositResponse toResponse(DepositEntity deposit) {

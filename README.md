@@ -2,102 +2,117 @@
 
 [![Backend CI](https://github.com/belloxii/paysplit-api/actions/workflows/ci.yml/badge.svg)](https://github.com/belloxii/paysplit-api/actions/workflows/ci.yml)
 
-Spring Boot backend for PaySplit, an income-allocation application.
+Java/Spring Boot API for PaySplit's income allocation, identity verification, collections, wallets, beneficiaries and payout workflows.
 
 ## Stack
 
-- Java 21
-- Spring Boot 3.5.7
-- Maven
-- Spring Web and Bean Validation
-- Spring Security
-- Spring Data JPA / Hibernate
-- PostgreSQL
-- Flyway
-- JUnit 5
+- Java 21, Spring Boot 3.5.7 and Maven
+- Spring Web, Validation, Security and Data JPA
+- PostgreSQL 16 and Flyway
+- Flutterwave v3 for NGN collections and payouts
+- Dojah EasyOnboard for hosted identity verification
+- JUnit 5 and PostgreSQL-backed integration tests
 
-## Requirements
+## Requirements and local run
 
 - JDK 21
 - Maven 3.9+
-- Docker with Docker Compose (for local PostgreSQL)
+- Docker with Docker Compose
 
-## Run locally
+```bash
+docker compose up -d postgres
+cp .env.example .env
+mvn spring-boot:run
+```
 
-1. Start PostgreSQL:
+Run verification:
 
-   ```bash
-   docker compose up -d postgres
-   ```
+```bash
+mvn -B verify
+```
 
-2. Run the API:
+Health check:
 
-   ```bash
-   mvn spring-boot:run
-   ```
-
-
-3. Run backend tests (PostgreSQL must be running):
-
-   ```bash
-   mvn -B verify
-   ```
-
-4. Check health:
-
-   ```bash
-   curl http://localhost:8080/api/v1/health
-   ```
-
-The API reads database settings from environment variables. Defaults are provided for local Docker Compose only; replace them with secure values in deployed environments.
+```bash
+curl http://localhost:8080/api/v1/health
+```
 
 ## Environment variables
 
-| Variable | Local default | Purpose |
+| Variable | Purpose |
+|---|---|
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL connection |
+| `PORT` / `SERVER_PORT` | HTTP port |
+| `CORS_ALLOWED_ORIGINS` | Exact frontend origin |
+| `JWT_SECRET` | Unique base64-encoded signing key |
+| `JWT_EXPIRATION_MS` | Access-token lifetime |
+| `FLW_BASE_URL` | Flutterwave v3 API base URL |
+| `FLW_SECRET_KEY` | Server-side Flutterwave secret key |
+| `FLW_WEBHOOK_SECRET_HASH` | Flutterwave `verif-hash` shared secret |
+| `FLW_REDIRECT_URL` | Frontend checkout return URL |
+| `DOJAH_WIDGET_ID` | Published Dojah EasyOnboard widget ID |
+| `DOJAH_APP_ID` | Dojah public App ID |
+| `DOJAH_PUBLIC_KEY` | Dojah public widget key |
+| `DOJAH_WEBHOOK_SECRET` | Per-subscription Dojah webhook HMAC secret |
+| `BENEFICIARY_DATA_ENCRYPTION_KEY` | Base64-encoded 32-byte AES-256-GCM key |
+| `BENEFICIARY_DATA_HASH_KEY` | Separate base64-encoded 32-byte HMAC key |
+
+See [Provider integrations](docs/PROVIDER-INTEGRATIONS.md) for dashboard setup, webhook URLs and key generation. Keep all provider secrets and data-protection keys in backend deployment secrets. Never commit them or expose them as `NEXT_PUBLIC_*`.
+
+## API routes
+
+All private routes require a bearer token returned by registration or login. All user-owned resources are scoped to the authenticated user.
+
+| Method | Endpoint | Purpose |
 |---|---|---|
-| `DB_URL` | `jdbc:postgresql://localhost:5432/paysplit` | PostgreSQL JDBC URL |
-| `DB_USERNAME` | `paysplit` | Database username |
-| `DB_PASSWORD` | `paysplit_local_only` | Local database password |
-| `PORT` / `SERVER_PORT` | Render-provided `PORT`, otherwise `8080` | HTTP port |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Allowed frontend origin |
-| `JWT_SECRET` | local-only development key | Base64-encoded signing key; set a unique secret in deployment |
-| `JWT_EXPIRATION_MS` | `3600000` | Access-token lifetime in milliseconds |
+| GET | `/api/v1/health` | Health check |
+| POST | `/api/v1/auth/register` | Register and issue access token |
+| POST | `/api/v1/auth/login` | Authenticate and issue access token |
+| GET/POST/PUT/DELETE | `/api/v1/rules` and `/api/v1/rules/{id}` | Manage allocation rules |
+| POST | `/api/v1/allocations/preview` | Preview a split |
+| GET | `/api/v1/deposits` | List deposit records and allocation results |\n| GET | `/api/v1/deposits/{id}` | Retrieve an owned deposit receipt |
+| POST | `/api/v1/deposits/simulate` | Record a clearly labelled simulation; requires `Idempotency-Key` |
+| POST | `/api/v1/payments/flutterwave/checkout` | Create hosted NGN checkout; requires `Idempotency-Key` |
+| GET | `/api/v1/payments/flutterwave/verify` | Verify checkout directly with Flutterwave |
+| POST | `/api/v1/virtual-accounts` | Create a temporary dynamic NGN collection account |
+| GET | `/api/v1/virtual-accounts` | List the user's collection accounts |
+| POST | `/api/v1/kyc/sessions` | Start or resume Dojah EasyOnboard |
+| GET | `/api/v1/kyc/sessions/current` | Get the latest KYC decision |
+| GET | `/api/v1/beneficiaries/banks` | Retrieve Nigerian bank directory |
+| POST | `/api/v1/beneficiaries/resolve` | Resolve bank account name |
+| GET/POST | `/api/v1/beneficiaries` | List or create KYC-approved beneficiaries |
+| GET | `/api/v1/wallets` | List Available and Savings wallet balances |
+| GET/POST | `/api/v1/transfers` | List or initiate wallet-backed bank transfers |
+| POST | `/api/v1/webhooks/flutterwave` | Signed Flutterwave collection/transfer webhook |
+| POST | `/api/v1/webhooks/dojah/kyc` | Signed Dojah KYC webhook |
 
-Flutterwave integration is planned using Standard Checkout. The backend will require `FLW_SECRET_KEY`, `FLW_WEBHOOK_HASH`, and `FLW_REDIRECT_URL` when the integration is implemented. These are server-only values; never expose them through `NEXT_PUBLIC_*` or commit real credentials.
+## Financial and security behaviour
 
-Never commit production credentials or real provider secrets. Generate a unique deployment signing key with `openssl rand -base64 48`; do not use the local development default.
+- Money is stored as integer kobo. Allocation percentages are stored as basis points.
+- A verified Flutterwave collection is checked server-to-server and recorded idempotently.
+- Verified collections credit the Available wallet; allocation amounts move to separate Savings buckets through double-sided ledger entries.
+- Simulated deposits never credit wallets. Automatic allocations run when a verified deposit is posted; users can also execute a manual split from Available funds.
+- Beneficiaries can only be created after an APPROVED Dojah session. Account numbers are encrypted at rest with AES-256-GCM and are masked in API responses.
+- Transfers require approved KYC and sufficient wallet funds. Funds are reserved before the provider call. Flutterwave transfer webhooks are verified server-to-server; failed transfers are refunded idempotently. Ambiguous responses remain reserved for reconciliation.
+- In-app notifications are generated for verified deposits, KYC decisions and payout transfer outcomes. Email/SMS delivery is not connected.\n- KYC widget callbacks are not authoritative. The backend validates the signed raw-body webhook and checks the completed result and verification-step statuses.
+- Raw KYC webhook payloads are not persisted.
 
-## API
+## Important sandbox limitations
 
-| Method | Endpoint | Purpose | Access |
-|---|---|---|---|
-| GET | `/api/v1/health` | Liveness check | Public |
-| POST | `/api/v1/auth/register` | Create an account and issue an access token | Public |
-| POST | `/api/v1/auth/login` | Authenticate and issue an access token | Public |
-| GET | `/api/v1/rules` | List the authenticated user's allocation rules | Bearer token |
-| POST | `/api/v1/rules` | Create an allocation rule | Bearer token |
-| PUT | `/api/v1/rules/{id}` | Update an owned allocation rule | Bearer token |
-| DELETE | `/api/v1/rules/{id}` | Delete an owned allocation rule | Bearer token |
-| POST | `/api/v1/allocations/preview` | Preview the authenticated user's allocation plan | Bearer token |
-| GET | `/api/v1/deposits` | List the authenticated user's simulated deposits and allocations | Bearer token |
-| POST | `/api/v1/deposits/simulate` | Record a simulated deposit and its allocation entries; requires `Idempotency-Key` | Bearer token |
+The provider integration code is present, but successful live sandbox round trips still require account-specific Flutterwave and Dojah credentials, a published Dojah widget, and configured webhook subscriptions. Dynamic virtual accounts are temporary (one-hour default), not permanent static accounts. No production provider keys are included in this repository.
 
-All private business endpoints are protected by bearer-token authentication and per-user authorisation.
+Do not enable live funds until provider sandbox tests, duplicate/retry tests, webhook reconciliation, transfer reversal handling, security review, compliance checks and deployment controls are complete.
 
-## Financial safety
+## Related repositories
 
-- Monetary values are stored as integer minor units (kobo for NGN).
-- Allocation records must be written atomically.
-- Deposit processing must be idempotent.
-- Reusing an idempotency key with a different payload must be rejected.
-- User ownership must be checked server-side for every private resource.
-- Simulated allocation is never described as a completed bank transfer.
+- Frontend and project docs: https://github.com/belloxii/paysplit
+- Original Figma frontend: https://github.com/belloxii/paysplit-figma
 
-The initial release does not intercept salary payments or hold customer funds. Any future live transfer feature requires supported provider capabilities, appropriate authorisation and compliance checks, verified webhooks, reconciliation, and production credentials.
 
-The CI workflow runs the full Spring Boot test suite against PostgreSQL 16, applies all Flyway migrations, validates the JPA schema, exercises account/rule/preview/deposit workflows, and builds the API Docker image.
+## Destination-aware salary allocation
 
-## Frontend and project overview
+Allocation rules can target an internal savings wallet or a saved bank beneficiary. Rules are evaluated in ascending priority; rules with equal priority retain their creation order. Percentages are calculated from gross verified income. If a rule cannot be funded from the remaining salary amount, it is recorded as skipped and later rules continue.
 
-- Frontend and project entry point: https://github.com/belloxii/paysplit
-- Architecture and required tool-choice writeup: https://github.com/belloxii/paysplit/tree/main/docs
+Beneficiary payout entries are created only from server-verified Flutterwave deposits. Their amounts are moved from spendable Available funds into a separate Pending payouts wallet. This ring-fences the money so manual transfers cannot spend it while KYC or provider processing is pending. Payout dispatch is idempotent per allocation entry, uses a persisted pending state, retries stale processing entries, and links the resulting transfer to the allocation run. KYC-blocked entries remain in Pending payouts and are retried after the user's latest KYC session becomes approved. Verified failed payouts are refunded to Available. Ambiguous provider outcomes remain reserved and require provider reconciliation; they are never automatically refunded.
+
+The payout dispatcher runs every 15 seconds by default. Configure `APP_PAYOUT_DISPATCH_INTERVAL_MS` (Spring property `app.payout.dispatch-interval-ms`) to change the interval. Do not enable live transfers until Flutterwave sandbox callbacks, KYC webhooks, and reconciliation behaviour have been tested.

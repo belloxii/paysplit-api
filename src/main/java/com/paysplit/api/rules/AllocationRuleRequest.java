@@ -14,7 +14,7 @@ public record AllocationRuleRequest(
         @Positive long value,
         @Min(0) int priority,
         boolean enabled,
-        @NotBlank @Pattern(regexp = "LABEL") @Size(max = 30) String destinationType,
+        @NotBlank @Pattern(regexp = "LABEL|WALLET|BENEFICIARY") @Size(max = 30) String destinationType,
         @Size(max = 160) String destinationReference
 ) {
 }
