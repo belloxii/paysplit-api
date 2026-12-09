@@ -3,7 +3,7 @@ CREATE TABLE payment (
     user_id UUID NOT NULL REFERENCES app_user(id),
     tx_ref VARCHAR(160) NOT NULL UNIQUE,
     amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
-    currency CHAR(3) NOT NULL,
+    currency VARCHAR(3) NOT NULL,
     status VARCHAR(30) NOT NULL,
     checkout_url TEXT,
     provider_transaction_id VARCHAR(80) UNIQUE,
