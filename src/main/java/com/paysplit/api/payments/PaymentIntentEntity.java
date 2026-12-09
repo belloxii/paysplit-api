@@ -59,4 +59,5 @@ public class PaymentIntentEntity {
     public String getCheckoutUrl() { return checkoutUrl; }
     public String getProviderTransactionId() { return providerTransactionId; }
     public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
 }
