@@ -49,6 +49,17 @@ public class WalletService {
         for (AllocationEntryEntity allocation : allocations) {
             if (allocation.getAmountMinor() <= 0) continue;
             if ("BENEFICIARY".equalsIgnoreCase(allocation.getDestinationType())) {
+                WalletAccountEntity payoutHold = account(userId, "Pending payouts", "PAYOUT_HOLD");
+                available.debit(allocation.getAmountMinor());
+                payoutHold.credit(allocation.getAmountMinor());
+                String holdReference = "deposit:" + deposit.getId() + ":allocation:"
+                        + allocation.getId() + ":payout-hold";
+                ledger.save(new WalletLedgerEntryEntity(userId, available.getId(), "DEBIT",
+                        allocation.getAmountMinor(), "ALLOCATION", allocation.getId(),
+                        holdReference + ":debit", "Earmark salary funds for beneficiary payout"));
+                ledger.save(new WalletLedgerEntryEntity(userId, payoutHold.getId(), "CREDIT",
+                        allocation.getAmountMinor(), "ALLOCATION", allocation.getId(),
+                        holdReference + ":credit", "Hold funds for beneficiary payout"));
                 allocation.markPendingTransfer();
                 pendingTransfers = true;
                 continue;
@@ -79,8 +90,20 @@ public class WalletService {
 
     @Transactional
     public void reserveTransfer(UUID userId, UUID walletAccountId, UUID transferId, long amountMinor) {
+        reserveTransfer(userId, walletAccountId, transferId, amountMinor, false);
+    }
+
+    @Transactional
+    public void reserveTransfer(UUID userId, UUID walletAccountId, UUID transferId,
+            long amountMinor, boolean allocationPayout) {
         WalletAccountEntity account = accounts.findByIdAndUserId(walletAccountId, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Wallet account not found."));
+        boolean payoutHold = "PAYOUT_HOLD".equalsIgnoreCase(account.getType());
+        if (payoutHold != allocationPayout) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    payoutHold ? "Pending salary payouts cannot be used for manual transfers."
+                            : "Automated salary payouts must use the pending-payouts wallet.");
+        }
         try {
             account.debit(amountMinor);
         } catch (IllegalArgumentException exception) {
@@ -93,12 +116,14 @@ public class WalletService {
 
     @Transactional
     public void refundTransfer(UUID userId, UUID walletAccountId, UUID transferId, long amountMinor) {
-        WalletAccountEntity account = accounts.findByIdAndUserId(walletAccountId, userId)
+        WalletAccountEntity source = accounts.findByIdAndUserId(walletAccountId, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Wallet account not found."));
-        account.credit(amountMinor);
-        ledger.save(new WalletLedgerEntryEntity(userId, account.getId(), "CREDIT",
+        WalletAccountEntity refundTarget = "PAYOUT_HOLD".equalsIgnoreCase(source.getType())
+                ? account(userId, "Available", "AVAILABLE") : source;
+        refundTarget.credit(amountMinor);
+        ledger.save(new WalletLedgerEntryEntity(userId, refundTarget.getId(), "CREDIT",
                 amountMinor, "TRANSFER", transferId, "transfer:" + transferId + ":refund",
-                "Refund failed bank transfer"));
+                "Refund failed bank transfer to " + refundTarget.getName()));
     }
 
 

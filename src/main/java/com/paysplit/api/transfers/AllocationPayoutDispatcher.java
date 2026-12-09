@@ -120,7 +120,7 @@ public class AllocationPayoutDispatcher {
             return;
         }
 
-        WalletAccountEntity available = wallets.findByUserIdAndName(run.getUserId(), "Available").orElse(null);
+        WalletAccountEntity available = wallets.findByUserIdAndName(run.getUserId(), "Pending payouts").orElse(null);
         if (available == null) {
             entry.markPendingTransfer();
             entries.save(entry);

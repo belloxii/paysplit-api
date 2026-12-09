@@ -96,7 +96,7 @@ public class FlutterwaveTransferService {
         TransferEntity transfer = transfers.save(new TransferEntity(user.getId(),
                 beneficiary.getId(), request.walletAccountId(), request.amountMinor(),
                 reference, key, fingerprint, request.narration().trim()));
-        wallets.reserveTransfer(user.getId(), request.walletAccountId(), transfer.getId(), request.amountMinor());
+        wallets.reserveTransfer(user.getId(), request.walletAccountId(), transfer.getId(), request.amountMinor(), key.startsWith("allocation-payout:"));
 
         try {
             long providerBeneficiaryId = Long.parseLong(beneficiary.getProviderId());
