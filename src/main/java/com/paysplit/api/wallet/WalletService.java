@@ -45,8 +45,14 @@ public class WalletService {
                 deposit.getAmountMinor(), "DEPOSIT", deposit.getId(),
                 "deposit:" + deposit.getId() + ":available-credit", "Verified Flutterwave deposit"));
 
+        boolean pendingTransfers = false;
         for (AllocationEntryEntity allocation : allocations) {
             if (allocation.getAmountMinor() <= 0) continue;
+            if ("BENEFICIARY".equalsIgnoreCase(allocation.getDestinationType())) {
+                allocation.markPendingTransfer();
+                pendingTransfers = true;
+                continue;
+            }
             String name = allocation.getDestinationName() == null ? "Savings" : allocation.getDestinationName().trim();
             if (name.length() > 88) name = name.substring(0, 88);
             WalletAccountEntity savings = account(userId, "Savings · " + name, "SAVINGS");
@@ -62,7 +68,7 @@ public class WalletService {
                     "Savings allocation from verified deposit"));
             allocation.markPosted();
         }
-        run.markPosted();
+        if (pendingTransfers) run.markPendingTransfers(); else run.markPosted();
         auditEvents.record(userId, "WALLET", available.getId(), "VERIFIED_DEPOSIT_POSTED",
                 java.util.Map.of("depositId", deposit.getId().toString(),
                         "amountMinor", deposit.getAmountMinor(),
@@ -122,9 +128,14 @@ public class WalletService {
         if (request.amountMinor() > available.getBalanceMinor()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The requested allocation exceeds the available wallet balance.");
         }
-        var inputs = rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(user.getId()).stream()
+        var userRules = rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(user.getId());
+        if (userRules.stream().anyMatch(rule -> "BENEFICIARY".equalsIgnoreCase(rule.getDestinationType()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Manual splits cannot execute beneficiary payouts. Use a verified salary deposit for beneficiary rules.");
+        }
+        var inputs = userRules.stream()
                 .map(rule -> new AllocationRuleInput(rule.getId().toString(), rule.getName(),
-                        rule.getType(), rule.getValue(), rule.getPriority(), rule.isEnabled())).toList();
+                        rule.getType(), rule.getValue(), rule.getPriority(), rule.isEnabled(), rule.getDestinationType(), rule.getDestinationReference())).toList();
         AllocationPreview preview;
         try { preview = calculator.preview(request.amountMinor(), inputs); }
         catch (IllegalArgumentException exception) {

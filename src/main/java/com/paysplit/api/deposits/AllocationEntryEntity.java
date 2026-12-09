@@ -14,30 +14,44 @@ public class AllocationEntryEntity {
     @Column(name = "allocation_run_id", nullable = false) private UUID allocationRunId;
     @Column(name = "rule_id") private UUID ruleId;
     @Column(name = "destination_name", nullable = false, length = 100) private String destinationName;
+    @Column(name = "destination_type", nullable = false, length = 30) private String destinationType;
+    @Column(name = "destination_reference", length = 160) private String destinationReference;
     @Column(name = "amount_minor", nullable = false) private long amountMinor;
     @Column(nullable = false, length = 3) private String currency;
     @Column(nullable = false, length = 30) private String status;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     protected AllocationEntryEntity() {}
 
-    public AllocationEntryEntity(UUID allocationRunId, UUID ruleId, String destinationName, long amountMinor, String currency) {
-        this(allocationRunId, ruleId, destinationName, amountMinor, currency, "SIMULATED");
+    public AllocationEntryEntity(UUID allocationRunId, UUID ruleId, String destinationName,
+            long amountMinor, String currency) {
+        this(allocationRunId, ruleId, destinationName, amountMinor, currency, "LABEL", null, "SIMULATED");
     }
-    public AllocationEntryEntity(UUID allocationRunId, UUID ruleId, String destinationName, long amountMinor, String currency, String status) {
+    public AllocationEntryEntity(UUID allocationRunId, UUID ruleId, String destinationName,
+            long amountMinor, String currency, String status) {
+        this(allocationRunId, ruleId, destinationName, amountMinor, currency, "LABEL", null, status);
+    }
+    public AllocationEntryEntity(UUID allocationRunId, UUID ruleId, String destinationName,
+            long amountMinor, String currency, String destinationType,
+            String destinationReference, String status) {
         this.id = UUID.randomUUID();
         this.allocationRunId = allocationRunId;
         this.ruleId = ruleId;
         this.destinationName = destinationName;
         this.amountMinor = amountMinor;
         this.currency = currency;
+        this.destinationType = destinationType == null || destinationType.isBlank() ? "LABEL" : destinationType;
+        this.destinationReference = destinationReference;
         this.status = status;
         this.createdAt = Instant.now();
     }
     public void markPosted() { this.status = "POSTED"; }
+    public void markPendingTransfer() { this.status = "PENDING_TRANSFER"; }
     public UUID getId() { return id; }
     public UUID getAllocationRunId() { return allocationRunId; }
     public UUID getRuleId() { return ruleId; }
     public String getDestinationName() { return destinationName; }
+    public String getDestinationType() { return destinationType; }
+    public String getDestinationReference() { return destinationReference; }
     public long getAmountMinor() { return amountMinor; }
     public String getCurrency() { return currency; }
     public String getStatus() { return status; }

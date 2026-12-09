@@ -81,7 +81,9 @@ public class DepositService {
                         rule.getType(),
                         rule.getValue(),
                         rule.getPriority(),
-                        rule.isEnabled()
+                        rule.isEnabled(),
+                        rule.getDestinationType(),
+                        rule.getDestinationReference()
                 ))
                 .toList();
 
@@ -113,7 +115,10 @@ public class DepositService {
                         UUID.fromString(line.ruleId()),
                         line.name(),
                         line.amountMinor(),
-                        request.currency()
+                        request.currency(),
+                        line.destinationType(),
+                        line.destinationReference(),
+                        "SIMULATED"
                 ))
                 .toList();
         entries.saveAll(newEntries);
@@ -191,7 +196,7 @@ public class DepositService {
                 preview.remainingMinor(), "PLANNED"));
         List<AllocationEntryEntity> plannedEntries = preview.allocations().stream()
                 .map(line -> new AllocationEntryEntity(run.getId(), UUID.fromString(line.ruleId()),
-                        line.name(), line.amountMinor(), "NGN", "PLANNED"))
+                        line.name(), line.amountMinor(), "NGN", line.destinationType(), line.destinationReference(), "PLANNED"))
                 .toList();
         entries.saveAll(plannedEntries);
         walletService.postVerifiedDeposit(user.getId(), deposit, run, plannedEntries);

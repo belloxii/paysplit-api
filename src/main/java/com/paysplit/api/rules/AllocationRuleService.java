@@ -105,7 +105,9 @@ public class AllocationRuleService {
                         rule.getType(),
                         rule.getValue(),
                         rule.getPriority(),
-                        rule.isEnabled()
+                        rule.isEnabled(),
+                        rule.getDestinationType(),
+                        rule.getDestinationReference()
                 ))
                 .toList();
         try {
