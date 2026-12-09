@@ -105,8 +105,7 @@ public class WalletService {
         AppUser user = users.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         String key = idempotencyKey.trim();
-        String fingerprint = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
-                .digest((user.getId() + ":" + request.amountMinor()).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        String fingerprint = manualFingerprint(user.getId(), request.amountMinor());
         var existing = manualRuns.findByUserIdAndIdempotencyKey(user.getId(), key);
         if (existing.isPresent()) {
             ManualAllocationRunEntity prior = existing.get();
@@ -147,7 +146,7 @@ public class WalletService {
             available.debit(line.amountMinor());
             savings.credit(line.amountMinor());
             ManualAllocationEntryEntity entry = manualEntries.save(new ManualAllocationEntryEntity(
-                    run.getId(), UUID.fromString(line.ruleId()), line.name(), line.amountMinor()));
+                    run.getId(), UUID.fromString(line.ruleId()), destination, line.amountMinor()));
             created.add(entry);
             ledger.save(new WalletLedgerEntryEntity(user.getId(), available.getId(), "DEBIT",
                     line.amountMinor(), "MANUAL_ALLOCATION", run.getId(),
@@ -172,6 +171,16 @@ public class WalletService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         return accounts.findAllByUserIdOrderByCreatedAtAsc(user.getId()).stream()
                 .map(WalletAccountResponse::from).toList();
+    }
+
+
+    private String manualFingerprint(UUID userId, long amountMinor) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest((userId + ":" + amountMinor).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is unavailable.", exception);
+        }
     }
 
     private WalletAccountEntity account(UUID userId, String name, String type) {
