@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import java.util.Locale;
 import org.springframework.stereotype.Service;
@@ -55,10 +56,10 @@ public class AuthService {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         var authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(email, request.password()));
-        return response((User) authentication.getPrincipal());
+        return response(authentication.getPrincipal());
     }
 
-    private AuthResponse response(User principal) {
+    private AuthResponse response(UserDetails principal) {
         return new AuthResponse(
                 jwtService.issueToken(principal),
                 "Bearer",
