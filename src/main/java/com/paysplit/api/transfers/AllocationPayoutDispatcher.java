@@ -28,7 +28,7 @@ public class AllocationPayoutDispatcher {
     private static final Logger log = LoggerFactory.getLogger(AllocationPayoutDispatcher.class);
     private static final List<String> UNRESOLVED = List.of(
             "PENDING_TRANSFER", "PROCESSING", "BLOCKED_KYC", "TRANSFER_PENDING",
-            "PENDING_REVIEW");
+            "PENDING_REVIEW", "BLOCKED_REVIEW");
 
     private final AllocationEntryRepository entries;
     private final AllocationRunRepository runs;
@@ -145,7 +145,7 @@ public class AllocationPayoutDispatcher {
                             "amountMinor", entry.getAmountMinor(), "status", transfer.status()));
             refreshRunStatus(run);
         } catch (ResponseStatusException exception) {
-            if (exception.getStatusCode() == HttpStatus.FORBIDDEN) {
+            if (exception.getStatusCode().isSameCodeAs(HttpStatus.FORBIDDEN)) {
                 entry.markBlockedKyc();
             } else if (exception.getStatusCode() == HttpStatus.SERVICE_UNAVAILABLE
                     || exception.getStatusCode().is5xxServerError()) {
@@ -170,7 +170,9 @@ public class AllocationPayoutDispatcher {
                 entries.findAllByAllocationRunIdOrderByCreatedAtAsc(run.getId());
         boolean unresolved = runEntries.stream().anyMatch(item -> UNRESOLVED.contains(item.getStatus()));
         if (!unresolved) {
-            run.markPosted();
+            boolean exception = runEntries.stream().anyMatch(item ->
+                    "TRANSFER_FAILED".equals(item.getStatus()));
+            if (exception) run.markCompletedWithExceptions(); else run.markPosted();
             runs.save(run);
         }
     }

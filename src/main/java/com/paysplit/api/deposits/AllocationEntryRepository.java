@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.repository.query.Param;
 
 public interface AllocationEntryRepository extends JpaRepository<AllocationEntryEntity, UUID> {
@@ -23,6 +24,7 @@ public interface AllocationEntryRepository extends JpaRepository<AllocationEntry
             + "where e.id = :id and e.status = 'PENDING_TRANSFER'")
     int claimPendingTransfer(@Param("id") UUID id);
 
+    @Transactional
     @Modifying
     @Query("update AllocationEntryEntity e set e.status = 'PENDING_TRANSFER', e.updatedAt = CURRENT_TIMESTAMP "
             + "where e.status = 'PROCESSING' and e.updatedAt < :cutoff")

@@ -6,6 +6,7 @@ import com.paysplit.api.beneficiaries.BeneficiaryDataCrypto;
 import com.paysplit.api.beneficiaries.BeneficiaryEntity;
 import com.paysplit.api.beneficiaries.BeneficiaryRepository;
 import com.paysplit.api.deposits.AllocationEntryRepository;
+import com.paysplit.api.deposits.AllocationRunRepository;
 import com.paysplit.api.kyc.KycSessionRepository;
 import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
@@ -33,6 +34,7 @@ public class FlutterwaveTransferService {
     private final BeneficiaryDataCrypto crypto;
     private final TransferRepository transfers;
     private final AllocationEntryRepository allocationEntries;
+    private final AllocationRunRepository allocationRuns;
     private final WalletService wallets;
     private final AuditEventService auditEvents;
     private final NotificationService notifications;
@@ -42,13 +44,13 @@ public class FlutterwaveTransferService {
     public FlutterwaveTransferService(AppUserRepository users, BeneficiaryRepository beneficiaries,
             KycSessionRepository kycSessions, BeneficiaryDataCrypto crypto,
             TransferRepository transfers, AllocationEntryRepository allocationEntries,
-            WalletService wallets, AuditEventService auditEvents,
+            AllocationRunRepository allocationRuns, WalletService wallets, AuditEventService auditEvents,
             NotificationService notifications,
             RestClient.Builder builder,
             @Value("${app.flutterwave.base-url:https://api.flutterwave.com/v3}") String baseUrl,
             @Value("${app.flutterwave.secret-key:}") String secretKey) {
         this.users = users; this.beneficiaries = beneficiaries; this.kycSessions = kycSessions;
-        this.crypto = crypto; this.transfers = transfers; this.allocationEntries = allocationEntries; this.wallets = wallets;
+        this.crypto = crypto; this.transfers = transfers; this.allocationEntries = allocationEntries; this.allocationRuns = allocationRuns; this.wallets = wallets;
         this.auditEvents = auditEvents; this.notifications = notifications; this.client = builder.baseUrl(baseUrl).build();
         this.secretKey = secretKey;
     }
@@ -199,6 +201,20 @@ public class FlutterwaveTransferService {
         allocationEntries.findByTransferId(transfer.getId()).ifPresent(entry -> {
             entry.markTransfer(transfer.getId(), status);
             allocationEntries.save(entry);
+            allocationRuns.findById(entry.getAllocationRunId()).ifPresent(run -> {
+                var runEntries = allocationEntries.findAllByAllocationRunIdOrderByCreatedAtAsc(run.getId());
+                boolean unresolved = runEntries.stream().anyMatch(item ->
+                        java.util.List.of("PENDING_TRANSFER", "PROCESSING", "BLOCKED_KYC",
+                                "TRANSFER_PENDING", "PENDING_REVIEW", "BLOCKED_REVIEW")
+                                .contains(item.getStatus()));
+                if (!unresolved) {
+                    boolean exception = runEntries.stream().anyMatch(item ->
+                            "TRANSFER_FAILED".equals(item.getStatus()));
+                    if (exception) run.markCompletedWithExceptions();
+                    else run.markPosted();
+                    allocationRuns.save(run);
+                }
+            });
         });
     }
 

@@ -33,6 +33,7 @@ public class AllocationRunEntity {
     }
     public void markPosted() { this.status = "POSTED"; }
     public void markPendingTransfers() { this.status = "PENDING_TRANSFERS"; }
+    public void markCompletedWithExceptions() { this.status = "COMPLETED_WITH_EXCEPTIONS"; }
     public UUID getId() { return id; }
     public UUID getDepositId() { return depositId; }
     public UUID getUserId() { return userId; }
