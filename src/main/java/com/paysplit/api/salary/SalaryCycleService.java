@@ -99,7 +99,7 @@ public class SalaryCycleService {
         cycles.save(new SalaryCycleEntity(user.getId(), schedule.getId(), deposit.getId(), null,
                 cycleDate, "VERIFIED_DEPOSIT", deposit.getAmountMinor(),
                 run.getTotalAllocatedMinor(), run.getRemainingMinor(), status, key));
-        if (!paidDate.isBefore(cycleDate.minusDays(7))) schedule.advanceNextPayDate();
+        while (!schedule.getNextPayDate().isAfter(paidDate.plusDays(7))) schedule.advanceNextPayDate();
     }
 
     private AppUser requireUser(String email) {
