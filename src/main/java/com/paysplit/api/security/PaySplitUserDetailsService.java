@@ -10,7 +10,6 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class PaySplitUserDetailsService implements UserDetailsService {
-
     private final AppUserRepository users;
 
     public PaySplitUserDetailsService(AppUserRepository users) {
@@ -23,7 +22,7 @@ public class PaySplitUserDetailsService implements UserDetailsService {
                 .orElseThrow(() -> new UsernameNotFoundException("Account not found."));
         return User.withUsername(user.getEmail())
                 .password(user.getPasswordHash())
-                .roles("USER")
+                .roles(user.getRole())
                 .build();
     }
 }
