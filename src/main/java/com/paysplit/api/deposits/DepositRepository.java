@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 public interface DepositRepository extends JpaRepository<DepositEntity, UUID> {
     Optional<DepositEntity> findByUserIdAndIdempotencyKey(UUID userId, String idempotencyKey);
     Optional<DepositEntity> findByIdAndUserId(UUID id, UUID userId);
+    Optional<DepositEntity> findBySourceAndExternalReference(String source, String externalReference);
     List<DepositEntity> findAllByUserIdOrderByReceivedAtDesc(UUID userId);
     long countBySourceAndStatus(String source, String status);
 
