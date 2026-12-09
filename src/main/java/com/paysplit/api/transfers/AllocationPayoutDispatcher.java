@@ -139,6 +139,15 @@ public class AllocationPayoutDispatcher {
             };
             entry.markTransfer(transfer.id(), status);
             entries.save(entry);
+            if (transfer.providerTransferId() != null) {
+                try {
+                    transfers.verifyWebhook(transfer.reference(),
+                            Long.parseLong(transfer.providerTransferId()));
+                } catch (RuntimeException verificationException) {
+                    log.warn("Initial provider verification deferred for allocation entry {}",
+                            entry.getId(), verificationException);
+                }
+            }
             auditEvents.record(run.getUserId(), "ALLOCATION_ENTRY", entry.getId(),
                     "BENEFICIARY_PAYOUT_DISPATCHED",
                     Map.of("transferId", transfer.id().toString(),

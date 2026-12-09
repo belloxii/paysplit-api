@@ -98,3 +98,12 @@ Automatic allocation is posted when a Flutterwave collection is verified. The us
 ## In-app notifications
 
 `GET /api/v1/notifications` lists the signed-in user's notifications and `POST /api/v1/notifications/{id}/read` marks an owned notification as read. Verified deposits, KYC status changes and payout transfer outcomes create in-app notifications. Email and SMS delivery are not connected.
+
+
+## Automatic beneficiary payouts from salary allocations
+
+Allocation rules support `LABEL` (legacy internal savings destination), `WALLET`, and `BENEFICIARY`. A beneficiary rule must reference a beneficiary owned by the authenticated user. After a Flutterwave collection is verified server-to-server, the allocation run persists destination metadata. Savings allocations are posted to internal wallet buckets; beneficiary amounts remain in Available and enter a persisted payout queue.
+
+The scheduled payout dispatcher uses the stable allocation-entry ID as its idempotency key and calls the same KYC-gated Flutterwave transfer service used by manual payouts. The transfer reserves funds from Available before provider initiation. A KYC-blocked payout remains in Available and is retried after KYC approval. Provider-pending and ambiguous outcomes retain their reservation until server-side verification resolves them. Failed, verified transfers are refunded by the transfer service and the allocation run is marked completed with exceptions.
+
+The dispatcher defaults to a 15-second interval and can be configured with `APP_PAYOUT_DISPATCH_INTERVAL_MS`. Manual wallet splits intentionally reject enabled beneficiary payout rules; beneficiary payouts are initiated from verified salary deposits only.

@@ -107,3 +107,12 @@ Do not enable live funds until provider sandbox tests, duplicate/retry tests, we
 
 - Frontend and project docs: https://github.com/belloxii/paysplit
 - Original Figma frontend: https://github.com/belloxii/paysplit-figma
+
+
+## Destination-aware salary allocation
+
+Allocation rules can target an internal savings wallet or a saved bank beneficiary. Rules are evaluated in ascending priority; rules with equal priority retain their creation order. Percentages are calculated from gross verified income. If a rule cannot be funded from the remaining salary amount, it is recorded as skipped and later rules continue.
+
+Beneficiary payout entries are created only from server-verified Flutterwave deposits. Their amounts remain in the Available wallet until the payout worker reserves them through the existing KYC-gated transfer service. Payout dispatch is idempotent per allocation entry, uses a persisted pending state, retries stale processing entries, and links the resulting transfer to the allocation run. KYC-blocked entries are retried after the user's latest KYC session becomes approved. Ambiguous provider outcomes remain reserved and require provider reconciliation; they are never automatically refunded.
+
+The payout dispatcher runs every 15 seconds by default. Configure `APP_PAYOUT_DISPATCH_INTERVAL_MS` (Spring property `app.payout.dispatch-interval-ms`) to change the interval. Do not enable live transfers until Flutterwave sandbox callbacks, KYC webhooks, and reconciliation behaviour have been tested.
