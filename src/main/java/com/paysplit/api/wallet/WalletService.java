@@ -1,6 +1,10 @@
 package com.paysplit.api.wallet;
 
 import com.paysplit.api.audit.AuditEventService;
+import com.paysplit.api.allocation.AllocationCalculator;
+import com.paysplit.api.allocation.AllocationPreview;
+import com.paysplit.api.allocation.AllocationRuleInput;
+import com.paysplit.api.rules.AllocationRuleRepository;
 import com.paysplit.api.deposits.AllocationEntryEntity;
 import com.paysplit.api.deposits.AllocationRunEntity;
 import com.paysplit.api.deposits.DepositEntity;
@@ -19,10 +23,17 @@ public class WalletService {
     private final WalletAccountRepository accounts;
     private final WalletLedgerEntryRepository ledger;
     private final AuditEventService auditEvents;
+    private final AllocationRuleRepository rules;
+    private final AllocationCalculator calculator;
+    private final ManualAllocationRunRepository manualRuns;
+    private final ManualAllocationEntryRepository manualEntries;
 
     public WalletService(AppUserRepository users, WalletAccountRepository accounts,
-            WalletLedgerEntryRepository ledger, AuditEventService auditEvents) {
+            WalletLedgerEntryRepository ledger, AuditEventService auditEvents,
+            AllocationRuleRepository rules, AllocationCalculator calculator,
+            ManualAllocationRunRepository manualRuns, ManualAllocationEntryRepository manualEntries) {
         this.users = users; this.accounts = accounts; this.ledger = ledger; this.auditEvents = auditEvents;
+        this.rules = rules; this.calculator = calculator; this.manualRuns = manualRuns; this.manualEntries = manualEntries;
     }
 
     @Transactional
@@ -82,6 +93,77 @@ public class WalletService {
         ledger.save(new WalletLedgerEntryEntity(userId, account.getId(), "CREDIT",
                 amountMinor, "TRANSFER", transferId, "transfer:" + transferId + ":refund",
                 "Refund failed bank transfer"));
+    }
+
+
+    @Transactional
+    public ManualAllocationResponse executeManualAllocation(String email, String idempotencyKey,
+            ManualAllocationRequest request) {
+        if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 160) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid Idempotency-Key is required.");
+        }
+        AppUser user = users.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        String key = idempotencyKey.trim();
+        String fingerprint = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                .digest((user.getId() + ":" + request.amountMinor()).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        var existing = manualRuns.findByUserIdAndIdempotencyKey(user.getId(), key);
+        if (existing.isPresent()) {
+            ManualAllocationRunEntity prior = existing.get();
+            if (!prior.getPayloadFingerprint().equals(fingerprint)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "This idempotency key was already used with a different allocation amount.");
+            }
+            return ManualAllocationResponse.from(prior,
+                    manualEntries.findAllByRunIdOrderByCreatedAtAsc(prior.getId()));
+        }
+        WalletAccountEntity available = accounts.findByUserIdAndName(user.getId(), "Available")
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "There are no verified funds available to allocate."));
+        if (request.amountMinor() > available.getBalanceMinor()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The requested allocation exceeds the available wallet balance.");
+        }
+        var inputs = rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(user.getId()).stream()
+                .map(rule -> new AllocationRuleInput(rule.getId().toString(), rule.getName(),
+                        rule.getType(), rule.getValue(), rule.getPriority(), rule.isEnabled())).toList();
+        AllocationPreview preview;
+        try { preview = calculator.preview(request.amountMinor(), inputs); }
+        catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, exception.getMessage(), exception);
+        }
+        if (preview.totalAllocatedMinor() <= 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Create at least one enabled allocation rule before running a manual split.");
+        }
+        ManualAllocationRunEntity run = manualRuns.save(new ManualAllocationRunEntity(
+                user.getId(), available.getId(), request.amountMinor(), preview.totalAllocatedMinor(),
+                preview.remainingMinor(), key, fingerprint));
+        java.util.List<ManualAllocationEntryEntity> created = new java.util.ArrayList<>();
+        for (var line : preview.allocations()) {
+            if (line.amountMinor() <= 0) continue;
+            String destination = line.name() == null ? "Savings" : line.name().trim();
+            if (destination.length() > 88) destination = destination.substring(0, 88);
+            WalletAccountEntity savings = account(user.getId(), "Savings · " + destination, "SAVINGS");
+            available.debit(line.amountMinor());
+            savings.credit(line.amountMinor());
+            ManualAllocationEntryEntity entry = manualEntries.save(new ManualAllocationEntryEntity(
+                    run.getId(), UUID.fromString(line.ruleId()), line.name(), line.amountMinor()));
+            created.add(entry);
+            ledger.save(new WalletLedgerEntryEntity(user.getId(), available.getId(), "DEBIT",
+                    line.amountMinor(), "MANUAL_ALLOCATION", run.getId(),
+                    "manual:" + run.getId() + ":" + entry.getId() + ":debit",
+                    "Manual allocation to savings"));
+            ledger.save(new WalletLedgerEntryEntity(user.getId(), savings.getId(), "CREDIT",
+                    line.amountMinor(), "MANUAL_ALLOCATION", run.getId(),
+                    "manual:" + run.getId() + ":" + entry.getId() + ":credit",
+                    "Manual savings allocation"));
+        }
+        auditEvents.record(user.getId(), "WALLET", available.getId(), "MANUAL_ALLOCATION_POSTED",
+                java.util.Map.of("runId", run.getId().toString(),
+                        "amountMinor", request.amountMinor(),
+                        "allocatedMinor", run.getTotalAllocatedMinor(),
+                        "remainingMinor", run.getRemainingMinor()));
+        return ManualAllocationResponse.from(run, created);
     }
 
     @Transactional(readOnly = true)
