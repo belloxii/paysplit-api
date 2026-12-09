@@ -1,5 +1,6 @@
 package com.paysplit.api.auth;
 
+import com.paysplit.api.audit.AuditEventService;
 import com.paysplit.api.security.JwtService;
 import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
@@ -10,6 +11,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import java.util.Locale;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -21,16 +23,19 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
+    private final AuditEventService auditEvents;
 
     public AuthService(
             AppUserRepository users,
             PasswordEncoder passwordEncoder,
             AuthenticationManager authenticationManager,
-            JwtService jwtService) {
+            JwtService jwtService,
+            AuditEventService auditEvents) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
+        this.auditEvents = auditEvents;
     }
 
     @Transactional
@@ -45,6 +50,8 @@ public class AuthService {
                 passwordEncoder.encode(request.password()),
                 request.fullName().trim()
         ));
+        auditEvents.record(saved.getId(), "USER", saved.getId(), "USER_REGISTERED",
+                Map.of("email", saved.getEmail()));
         UserDetails principal = org.springframework.security.core.userdetails.User.withUsername(saved.getEmail())
                 .password(saved.getPasswordHash())
                 .roles("USER")
