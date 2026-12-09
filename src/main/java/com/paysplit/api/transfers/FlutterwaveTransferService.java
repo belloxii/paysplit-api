@@ -5,6 +5,7 @@ import com.paysplit.api.audit.AuditEventService;
 import com.paysplit.api.beneficiaries.BeneficiaryDataCrypto;
 import com.paysplit.api.beneficiaries.BeneficiaryEntity;
 import com.paysplit.api.beneficiaries.BeneficiaryRepository;
+import com.paysplit.api.deposits.AllocationEntryRepository;
 import com.paysplit.api.kyc.KycSessionRepository;
 import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
@@ -31,6 +32,7 @@ public class FlutterwaveTransferService {
     private final KycSessionRepository kycSessions;
     private final BeneficiaryDataCrypto crypto;
     private final TransferRepository transfers;
+    private final AllocationEntryRepository allocationEntries;
     private final WalletService wallets;
     private final AuditEventService auditEvents;
     private final NotificationService notifications;
@@ -39,13 +41,14 @@ public class FlutterwaveTransferService {
 
     public FlutterwaveTransferService(AppUserRepository users, BeneficiaryRepository beneficiaries,
             KycSessionRepository kycSessions, BeneficiaryDataCrypto crypto,
-            TransferRepository transfers, WalletService wallets, AuditEventService auditEvents,
+            TransferRepository transfers, AllocationEntryRepository allocationEntries,
+            WalletService wallets, AuditEventService auditEvents,
             NotificationService notifications,
             RestClient.Builder builder,
             @Value("${app.flutterwave.base-url:https://api.flutterwave.com/v3}") String baseUrl,
             @Value("${app.flutterwave.secret-key:}") String secretKey) {
         this.users = users; this.beneficiaries = beneficiaries; this.kycSessions = kycSessions;
-        this.crypto = crypto; this.transfers = transfers; this.wallets = wallets;
+        this.crypto = crypto; this.transfers = transfers; this.allocationEntries = allocationEntries; this.wallets = wallets;
         this.auditEvents = auditEvents; this.notifications = notifications; this.client = builder.baseUrl(baseUrl).build();
         this.secretKey = secretKey;
     }
@@ -168,12 +171,14 @@ public class FlutterwaveTransferService {
             }
             if ("SUCCESSFUL".equalsIgnoreCase(providerStatus)) {
                 transfer.markSuccessful(Long.toString(transferId));
+                updateAllocationEntry(transfer, "TRANSFER_SUCCESSFUL");
                 notifications.create(transfer.getUserId(), "TRANSFER", "Transfer successful",
                         "Your bank transfer has been confirmed by Flutterwave.");
                 auditEvents.record(transfer.getUserId(), "TRANSFER", transfer.getId(), "TRANSFER_SUCCEEDED",
                         Map.of("reference", reference, "amountMinor", transfer.getAmountMinor()));
             } else if ("FAILED".equalsIgnoreCase(providerStatus)) {
                 transfer.markFailed(Long.toString(transferId));
+                updateAllocationEntry(transfer, "TRANSFER_FAILED");
                 wallets.refundTransfer(transfer.getUserId(), transfer.getWalletAccountId(),
                         transfer.getId(), transfer.getAmountMinor());
                 notifications.create(transfer.getUserId(), "TRANSFER", "Transfer failed and refunded",
@@ -182,11 +187,19 @@ public class FlutterwaveTransferService {
                         Map.of("reference", reference, "amountMinor", transfer.getAmountMinor()));
             } else {
                 transfer.markPending(Long.toString(transferId));
+                updateAllocationEntry(transfer, "TRANSFER_PENDING");
             }
         } catch (RestClientException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "Unable to verify the Flutterwave transfer.", exception);
         }
+    }
+
+    private void updateAllocationEntry(TransferEntity transfer, String status) {
+        allocationEntries.findByTransferId(transfer.getId()).ifPresent(entry -> {
+            entry.markTransfer(transfer.getId(), status);
+            allocationEntries.save(entry);
+        });
     }
 
     private String fingerprint(UUID userId, CreateTransferRequest request) {

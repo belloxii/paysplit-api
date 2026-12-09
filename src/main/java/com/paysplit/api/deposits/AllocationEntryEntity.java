@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.PreUpdate;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -19,7 +20,9 @@ public class AllocationEntryEntity {
     @Column(name = "amount_minor", nullable = false) private long amountMinor;
     @Column(nullable = false, length = 3) private String currency;
     @Column(nullable = false, length = 30) private String status;
+    @Column(name = "transfer_id") private UUID transferId;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
+    @Column(name = "updated_at", nullable = false) private Instant updatedAt;
     protected AllocationEntryEntity() {}
 
     public AllocationEntryEntity(UUID allocationRunId, UUID ruleId, String destinationName,
@@ -43,9 +46,18 @@ public class AllocationEntryEntity {
         this.destinationReference = destinationReference;
         this.status = status;
         this.createdAt = Instant.now();
+        this.updatedAt = this.createdAt;
     }
     public void markPosted() { this.status = "POSTED"; }
     public void markPendingTransfer() { this.status = "PENDING_TRANSFER"; }
+    public void markProcessing() { this.status = "PROCESSING"; }
+    public void markBlockedKyc() { this.status = "BLOCKED_KYC"; }
+    public void markBlockedReview() { this.status = "BLOCKED_REVIEW"; }
+    public void markTransfer(UUID id, String transferStatus) {
+        this.transferId = id;
+        this.status = transferStatus;
+    }
+    @PreUpdate void onUpdate() { updatedAt = Instant.now(); }
     public UUID getId() { return id; }
     public UUID getAllocationRunId() { return allocationRunId; }
     public UUID getRuleId() { return ruleId; }
@@ -55,5 +67,7 @@ public class AllocationEntryEntity {
     public long getAmountMinor() { return amountMinor; }
     public String getCurrency() { return currency; }
     public String getStatus() { return status; }
+    public UUID getTransferId() { return transferId; }
     public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
 }
