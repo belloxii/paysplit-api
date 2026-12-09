@@ -46,7 +46,7 @@ public class AdminService {
     @Transactional(readOnly = true)
     public Overview overview() {
         long total = users.count();
-        long approved = kyc.countByStatus("APPROVED");
+        long approved = kyc.countDistinctUsersByStatus("APPROVED");
         return new Overview(total, approved, Math.max(0, total - approved),
                 deposits.countBySourceAndStatus("FLUTTERWAVE", "SUCCESSFUL"),
                 deposits.sumAmountMinorBySourceAndStatus("FLUTTERWAVE", "SUCCESSFUL"),
