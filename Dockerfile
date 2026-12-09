@@ -10,4 +10,4 @@ RUN useradd --system --uid 10001 appuser
 COPY --from=build /workspace/target/paysplit-api-0.1.0-SNAPSHOT.jar app.jar
 USER appuser
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+ENTRYPOINT ["java", "-XX:+UseSerialGC", "-XX:MaxRAMPercentage=60", "-XX:InitialRAMPercentage=20", "-Xss512k", "-jar", "/app/app.jar"]
