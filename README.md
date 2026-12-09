@@ -57,7 +57,7 @@ The API reads database settings from environment variables. Defaults are provide
 | `DB_URL` | `jdbc:postgresql://localhost:5432/paysplit` | PostgreSQL JDBC URL |
 | `DB_USERNAME` | `paysplit` | Database username |
 | `DB_PASSWORD` | `paysplit_local_only` | Local database password |
-| `SERVER_PORT` | `8080` | HTTP port |
+| `PORT` / `SERVER_PORT` | Render-provided `PORT`, otherwise `8080` | HTTP port |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Allowed frontend origin |
 | `JWT_SECRET` | local-only development key | Base64-encoded signing key; set a unique secret in deployment |
 | `JWT_EXPIRATION_MS` | `3600000` | Access-token lifetime in milliseconds |
