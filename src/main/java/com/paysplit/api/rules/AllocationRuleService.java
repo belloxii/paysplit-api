@@ -51,7 +51,7 @@ public class AllocationRuleService {
                 request.value(),
                 request.priority(),
                 request.enabled(),
-                request.destinationType().trim().toUpperCase(),
+                request.destinationType().trim().toUpperCase(java.util.Locale.ROOT),
                 cleanReference(request.destinationReference())
         ));
         return AllocationRuleResponse.from(saved);
@@ -69,7 +69,7 @@ public class AllocationRuleService {
                 request.value(),
                 request.priority(),
                 request.enabled(),
-                request.destinationType().trim().toUpperCase(),
+                request.destinationType().trim().toUpperCase(java.util.Locale.ROOT),
                 cleanReference(request.destinationReference())
         );
         return AllocationRuleResponse.from(rule);
