@@ -126,4 +126,4 @@ The payout dispatcher runs every 15 seconds by default. Configure `APP_PAYOUT_DI
 
 ## Phase 2 — managed savings wallets
 
-Savings wallets are user-owned destinations backed by the existing wallet account and ledger. Allocation rules must reference an active wallet ID; each wallet can have one rule. Archive is non-destructive and is blocked while a rule is linked or the balance is non-zero. See the frontend repository's [Phase 2 implementation notes](https://github.com/belloxii/paysplit/blob/main/docs/PHASE-2.md).
+Savings wallets are user-owned destinations backed by the existing wallet account and ledger. Allocation rules must reference an active wallet ID; each wallet can have one rule. Archive is non-destructive and is blocked while a rule is linked or the balance is non-zero. See the frontend repository's [Phase 2 implementation notes](https://github.com/belloxii/paysplit/blob/phase-2/wallet-destinations/docs/PHASE-2.md).
