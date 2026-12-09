@@ -32,7 +32,7 @@ public class SalaryCycleService {
     @Transactional(readOnly = true)
     public SalaryScheduleResponse getSchedule(String email) {
         UUID userId = requireUser(email).getId();
-        return schedules.findByUserId(userId).map(entity -> SalaryScheduleResponse.from(entity, null)).orElse(null);
+        return schedules.findByUserId(userId).map(entity -> SalaryScheduleResponse.from(entity)).orElse(null);
     }
 
     @Transactional
@@ -45,7 +45,7 @@ public class SalaryCycleService {
                         request.expectedAmountMinor(), request.active()));
         schedule.update(request.frequency(), request.nextPayDate(), request.expectedAmountMinor(), request.active());
         schedule.setNotes(request.notes());
-        return SalaryScheduleResponse.from(schedules.save(schedule), null);
+        return SalaryScheduleResponse.from(schedules.save(schedule));
     }
 
     @Transactional(readOnly = true)
@@ -61,10 +61,17 @@ public class SalaryCycleService {
         String key = validateKey(idempotencyKey);
         var existing = cycles.findByUserIdAndIdempotencyKey(user.getId(), key);
         if (existing.isPresent()) return SalaryCycleResponse.from(existing.get());
-        SalaryScheduleEntity schedule = schedules.findByUserId(user.getId())
+        SalaryScheduleEntity schedule = schedules.findByUserIdForUpdate(user.getId())
                 .filter(SalaryScheduleEntity::isActive)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
                         "Set up and activate your salary schedule before running a salary cycle."));
+        existing = cycles.findByUserIdAndIdempotencyKey(user.getId(), key);
+        if (existing.isPresent()) {
+            if (existing.get().getAmountMinor() != request.amountMinor())
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "This idempotency key was already used with a different salary-cycle amount.");
+            return SalaryCycleResponse.from(existing.get());
+        }
         ManualAllocationResponse allocation = wallets.executeManualAllocation(email,
                 "salary-cycle:" + key, new ManualAllocationRequest(request.amountMinor()));
         SalaryCycleEntity cycle = new SalaryCycleEntity(user.getId(), schedule.getId(), null,
@@ -76,7 +83,7 @@ public class SalaryCycleService {
 
     @Transactional
     public void recordVerifiedDeposit(AppUser user, DepositEntity deposit, AllocationRunEntity run) {
-        SalaryScheduleEntity schedule = schedules.findByUserId(user.getId())
+        SalaryScheduleEntity schedule = schedules.findByUserIdForUpdate(user.getId())
                 .filter(SalaryScheduleEntity::isActive).orElse(null);
         if (schedule == null) return;
         String key = "deposit:" + deposit.getId();
