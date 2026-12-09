@@ -129,6 +129,10 @@ public class DepositService {
                         "totalAllocatedMinor", run.getTotalAllocatedMinor(),
                         "remainingMinor", run.getRemainingMinor(),
                         "skippedRuleCount", preview.skippedRules().size(),
+                        "skippedRules", preview.skippedRules().stream().map(skipped -> Map.of(
+                                "ruleId", skipped.ruleId(), "name", skipped.name(),
+                                "requestedAmountMinor", skipped.requestedAmountMinor(),
+                                "reason", skipped.reason())).toList(),
                         "source", deposit.getSource()
                 ));
 
@@ -207,7 +211,11 @@ public class DepositService {
                 Map.of("txRef", txRef, "amountMinor", amountMinor, "currency", "NGN",
                         "totalAllocatedMinor", run.getTotalAllocatedMinor(),
                         "remainingMinor", run.getRemainingMinor(),
-                        "skippedRuleCount", preview.skippedRules().size()));
+                        "skippedRuleCount", preview.skippedRules().size(),
+                        "skippedRules", preview.skippedRules().stream().map(skipped -> Map.of(
+                                "ruleId", skipped.ruleId(), "name", skipped.name(),
+                                "requestedAmountMinor", skipped.requestedAmountMinor(),
+                                "reason", skipped.reason())).toList()));
         return toResponse(deposit, run, plannedEntries);
     }
 
