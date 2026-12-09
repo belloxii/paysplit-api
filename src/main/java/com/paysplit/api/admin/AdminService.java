@@ -161,7 +161,7 @@ public class AdminService {
         }
         return new PaymentOperation(intent.getId(), intent.getUserId(), intent.getTxRef(),
                 intent.getAmountMinor(), intent.getCurrency(), intent.getStatus(),
-                intent.getProviderTransactionId(), intent.getCheckoutUrl(),
+                intent.getProviderTransactionId(),
                 intent.getCreatedAt(), intent.getUpdatedAt(), reconciliationStatus,
                 deposit == null ? null : deposit.getId(),
                 deposit == null ? null : deposit.getAmountMinor(),
@@ -202,7 +202,7 @@ public class AdminService {
     public record UserDetail(UserSummary user, List<DepositSummary> recentDeposits,
             List<TransferSummary> recentTransfers, List<WalletSummary> wallets) {}
     public record PaymentOperation(UUID id, UUID userId, String txRef, long amountMinor,
-            String currency, String status, String providerTransactionId, String checkoutUrl,
+            String currency, String status, String providerTransactionId,
             Instant createdAt, Instant updatedAt, String reconciliationStatus,
             UUID linkedDepositId, Long linkedDepositAmountMinor, String linkedDepositStatus) {}
     public record PaymentIntentPage(List<PaymentOperation> content, int page, int size,
