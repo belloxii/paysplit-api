@@ -231,6 +231,13 @@ class PaySplitWorkflowIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(cycleId));
 
+        mockMvc.perform(post("/api/v1/salary-cycles/run-now")
+                        .header("Authorization", bearer(token))
+                        .header("Idempotency-Key", idempotencyKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amountMinor\":6000000}"))
+                .andExpect(status().isConflict());
+
         mockMvc.perform(get("/api/v1/salary-cycles").header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2));
