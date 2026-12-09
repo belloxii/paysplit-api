@@ -41,6 +41,7 @@ public class PaymentIntentEntity {
     }
 
     public void setCheckoutUrl(String checkoutUrl) { this.checkoutUrl = checkoutUrl; }
+    public void setProviderTransactionId(String providerTransactionId) { this.providerTransactionId = providerTransactionId; }
     public void markSuccessful(String providerTransactionId) {
         this.status = "SUCCESSFUL";
         this.providerTransactionId = providerTransactionId;
