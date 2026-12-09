@@ -68,6 +68,11 @@ public class SavingsWalletService {
     public void archive(String email, UUID walletId) {
         UUID userId = user(email).getId();
         SavingsWalletMetadataEntity item = ownedMetadata(walletId, userId);
+        WalletAccountEntity wallet = ownedAccount(walletId, userId);
+        if (wallet.getBalanceMinor() > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Move or allocate the remaining wallet balance before archiving this wallet.");
+        }
         boolean linked = rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(userId).stream()
                 .anyMatch(rule -> "WALLET".equalsIgnoreCase(rule.getDestinationType())
                         && walletId.toString().equals(rule.getDestinationReference()));
@@ -75,7 +80,7 @@ public class SavingsWalletService {
                 "Remove or reassign the wallet's allocation rule before archiving it.");
         item.archive();
         audit.record(userId, "WALLET", walletId, "SAVINGS_WALLET_ARCHIVED",
-                Map.of("name", ownedAccount(walletId, userId).getName()));
+                Map.of("name", wallet.getName()));
     }
 
     private void validate(SavingsWalletRequest request) {
