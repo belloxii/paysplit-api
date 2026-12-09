@@ -33,6 +33,7 @@ public class AllocationEntryEntity {
         this.status = status;
         this.createdAt = Instant.now();
     }
+    public void markPosted() { this.status = "POSTED"; }
     public UUID getId() { return id; }
     public UUID getAllocationRunId() { return allocationRunId; }
     public UUID getRuleId() { return ruleId; }
