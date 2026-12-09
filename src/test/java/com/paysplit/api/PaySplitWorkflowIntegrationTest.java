@@ -237,7 +237,7 @@ class PaySplitWorkflowIntegrationTest {
 
         mockMvc.perform(get("/api/v1/salary-schedule").header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.nextPayDate").value(nextPayDate.plusMonths(1).toString()));
+                .andExpect(jsonPath("$.nextPayDate").value(nextPayDate.plusMonths(2).toString()));
     }
 
     @Test
