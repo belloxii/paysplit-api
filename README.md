@@ -63,7 +63,18 @@ The API reads database settings from environment variables. Defaults are provide
 | `JWT_SECRET` | local-only development key | Base64-encoded signing key; set a unique secret in deployment |
 | `JWT_EXPIRATION_MS` | `3600000` | Access-token lifetime in milliseconds |
 
-Flutterwave integration is planned using Standard Checkout. The backend will require `FLW_SECRET_KEY`, `FLW_WEBHOOK_HASH`, and `FLW_REDIRECT_URL` when the integration is implemented. These are server-only values; never expose them through `NEXT_PUBLIC_*` or commit real credentials.
+Flutterwave Standard Checkout is implemented on the feature branch. Configure `FLW_SECRET_KEY`, `FLW_WEBHOOK_HASH`, and `FLW_REDIRECT_URL` as backend-only environment variables. Never expose them through `NEXT_PUBLIC_*` or commit real credentials.
+
+For local sandbox testing, copy `.env.example` to your local environment and set the Flutterwave Test Mode secret key and webhook hash. Set `FLW_REDIRECT_URL=http://localhost:3000/payments/return`. The webhook must be configured in the Flutterwave dashboard to point to the publicly reachable API endpoint `https://YOUR_API_HOST/api/v1/payments/webhook`; localhost cannot receive provider webhooks. Use a secure tunnel only for temporary local testing.
+
+The frontend creates a checkout through the authenticated API and redirects to Flutterwave-hosted checkout. On return, the frontend sends the provider transaction ID and reference to the backend. The backend verifies the transaction directly with Flutterwave and checks the transaction ID, unique reference, exact expected NGN amount, and successful status before creating a PaySplit deposit and allocation entries. The webhook validates the `verif-hash` header and independently verifies the transaction. Pending/failed/cancelled transactions do not create deposits. Database uniqueness and row locking protect against duplicate callbacks.
+
+API endpoints:
+- `POST /api/v1/payments/checkout` (Bearer token; body `{ "amountMinor": 5000000 }`) returns `txRef` and `checkoutUrl`.
+- `POST /api/v1/payments/verify?tx_ref=...&transaction_id=...` (Bearer token; confirms only the authenticated user's payment).
+- `POST /api/v1/payments/webhook` (public provider endpoint; requires valid `verif-hash` header).
+
+Checkout is an incoming payment to the merchant's Flutterwave account. It does not split an existing salary between bank accounts or execute downstream payouts. The existing demo-deposit endpoint remains explicitly simulated.
 
 Never commit production credentials or real provider secrets. Generate a unique deployment signing key with `openssl rand -base64 48`; do not use the local development default.
 
@@ -81,6 +92,9 @@ Never commit production credentials or real provider secrets. Generate a unique 
 | POST | `/api/v1/allocations/preview` | Preview the authenticated user's allocation plan | Bearer token |
 | GET | `/api/v1/deposits` | List the authenticated user's simulated deposits and allocations | Bearer token |
 | POST | `/api/v1/deposits/simulate` | Record a simulated deposit and its allocation entries; requires `Idempotency-Key` | Bearer token |
+| POST | `/api/v1/payments/checkout` | Create a Flutterwave Standard Checkout session | Bearer token |
+| POST | `/api/v1/payments/verify` | Verify a provider transaction and record a confirmed deposit | Bearer token |
+| POST | `/api/v1/payments/webhook` | Receive and verify Flutterwave payment notifications | Flutterwave webhook hash |
 
 All private business endpoints are protected by bearer-token authentication and per-user authorisation.
 
