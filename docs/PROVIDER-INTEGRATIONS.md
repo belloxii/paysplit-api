@@ -47,3 +47,30 @@ The KYC session table stores only the user's internal session, provider referenc
 ## Sandbox and production separation
 
 Use sandbox credentials, a sandbox widget and sandbox webhook subscriptions for development. Switch all keys, widget IDs and webhook secrets together when promoting to production. Confirm Dojah account approval, pricing and data-processing terms before live identity checks.
+
+## Dynamic bank-transfer collection accounts
+
+The backend also exposes:
+
+- `POST /api/v1/virtual-accounts` — authenticated; requires `Idempotency-Key` and a whole-naira `amountMinor`.
+- `GET /api/v1/virtual-accounts` — lists only the signed-in user's collection accounts.
+
+These are Flutterwave dynamic NGN virtual accounts, not permanent static accounts. They are created for a specific amount and expire after one hour by default. The `charge.completed` webhook is signature-checked and the transaction is verified server-to-server before the account is marked paid and the deposit is recorded. The provider's transaction reference is used to reconcile the incoming payment. See Flutterwave's [NGN virtual account guide](https://developer.flutterwave.com/docs/virtual-accounts/ngn).
+
+## Beneficiaries and bank account resolution
+
+The backend exposes:
+
+- `GET /api/v1/beneficiaries/banks` — fetches Flutterwave's Nigerian bank directory.
+- `POST /api/v1/beneficiaries/resolve` — resolves a 10-digit account number and bank code with Flutterwave.
+- `POST /api/v1/beneficiaries` — re-resolves the account server-side and creates a Flutterwave beneficiary. This requires an APPROVED Dojah KYC session.
+- `GET /api/v1/beneficiaries` — returns the current user's saved beneficiaries with masked account numbers.
+
+Account numbers are encrypted at rest with AES-256-GCM. A separate HMAC-SHA256 key is used for duplicate detection. Configure two independently generated base64-encoded 32-byte secrets:
+
+- `BENEFICIARY_DATA_ENCRYPTION_KEY`
+- `BENEFICIARY_DATA_HASH_KEY`
+
+Generate each independently with `openssl rand -base64 32`. Keep both only in backend deployment secrets. If either key is lost, stored account numbers cannot be decrypted; maintain secure backups and a rotation plan.
+
+Beneficiary creation does not initiate a payout. Transfers remain disabled until a funded wallet/ledger, transfer authorization, idempotency, provider verification, reversal handling and end-to-end payout tests are implemented.
