@@ -16,6 +16,25 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: paysplit
+          POSTGRES_USER: paysplit
+          POSTGRES_PASSWORD: paysplit_local_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U paysplit -d paysplit"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DB_URL: jdbc:postgresql://localhost:5432/paysplit
+      DB_USERNAME: paysplit
+      DB_PASSWORD: paysplit_local_only
+      JWT_SECRET: bXktcGF5c3BsaXQtZGV2LXNlY3JldC1rZXktbXVzdC1iZS1sb25nLWVub3VnaC0zMg==
     steps:
       - name: Check out source
         uses: actions/checkout@v5
