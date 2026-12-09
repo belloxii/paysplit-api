@@ -10,6 +10,7 @@ public interface PaymentIntentRepository extends JpaRepository<PaymentIntentEnti
     Optional<PaymentIntentEntity> findByUserIdAndIdempotencyKey(UUID userId, String idempotencyKey);
     Optional<PaymentIntentEntity> findByTxRefAndUserId(String txRef, UUID userId);
     Optional<PaymentIntentEntity> findByTxRef(String txRef);
+    long countByStatus(String status);
     Page<PaymentIntentEntity> findAllByOrderByCreatedAtDesc(Pageable pageable);
     Page<PaymentIntentEntity> findAllByStatusIgnoreCaseOrderByCreatedAtDesc(String status, Pageable pageable);
 }
