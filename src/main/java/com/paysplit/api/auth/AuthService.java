@@ -6,7 +6,7 @@ import com.paysplit.api.user.AppUserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.userdetails.User;
+
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import java.util.Locale;
@@ -45,7 +45,7 @@ public class AuthService {
                 passwordEncoder.encode(request.password()),
                 request.fullName().trim()
         ));
-        User principal = User.withUsername(saved.getEmail())
+        UserDetails principal = org.springframework.security.core.userdetails.User.withUsername(saved.getEmail())
                 .password(saved.getPasswordHash())
                 .roles("USER")
                 .build();
@@ -56,7 +56,7 @@ public class AuthService {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         var authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(email, request.password()));
-        return response(authentication.getPrincipal());
+        return response((UserDetails) authentication.getPrincipal());
     }
 
     private AuthResponse response(UserDetails principal) {
