@@ -140,9 +140,8 @@ public class BeneficiaryService {
     }
 
     private BeneficiaryResponse response(BeneficiaryEntity entity) {
-        String encrypted = entity.getAccountNumberEncrypted();
-        // Only the last four digits are needed by the UI; the stored value remains encrypted.
-        return BeneficiaryResponse.from(entity, "••••••" + encrypted.substring(Math.max(0, encrypted.length() - 4)));
+        String accountNumber = crypto.decrypt(entity.getAccountNumberEncrypted());
+        return BeneficiaryResponse.from(entity, "••••••" + accountNumber.substring(Math.max(0, accountNumber.length() - 4)));
     }
 
     private void requireConfigured() {
