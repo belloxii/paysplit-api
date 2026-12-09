@@ -53,6 +53,8 @@ The API reads database settings from environment variables. Defaults are provide
 | `DB_PASSWORD` | `paysplit_local_only` | Local database password |
 | `SERVER_PORT` | `8080` | HTTP port |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Allowed frontend origin |
+| `JWT_SECRET` | local-only development key | Base64-encoded signing key; set a unique secret in deployment |
+| `JWT_EXPIRATION_MS` | `3600000` | Access-token lifetime in milliseconds |
 
 Never commit production credentials or real provider secrets.
 
@@ -61,6 +63,13 @@ Never commit production credentials or real provider secrets.
 | Method | Endpoint | Purpose | Access |
 |---|---|---|---|
 | GET | `/api/v1/health` | Liveness check | Public |
+| POST | `/api/v1/auth/register` | Create an account and issue an access token | Public |
+| POST | `/api/v1/auth/login` | Authenticate and issue an access token | Public |
+| GET | `/api/v1/rules` | List the authenticated user's allocation rules | Bearer token |
+| POST | `/api/v1/rules` | Create an allocation rule | Bearer token |
+| PUT | `/api/v1/rules/{id}` | Update an owned allocation rule | Bearer token |
+| DELETE | `/api/v1/rules/{id}` | Delete an owned allocation rule | Bearer token |
+| POST | `/api/v1/allocations/preview` | Preview the authenticated user's allocation plan | Bearer token |
 
 Business endpoints will be added under `/api/v1` and protected by authentication and per-user authorisation.
 
