@@ -70,6 +70,8 @@ Never commit production credentials or real provider secrets.
 | PUT | `/api/v1/rules/{id}` | Update an owned allocation rule | Bearer token |
 | DELETE | `/api/v1/rules/{id}` | Delete an owned allocation rule | Bearer token |
 | POST | `/api/v1/allocations/preview` | Preview the authenticated user's allocation plan | Bearer token |
+| GET | `/api/v1/deposits` | List the authenticated user's simulated deposits and allocations | Bearer token |
+| POST | `/api/v1/deposits/simulate` | Record a simulated deposit and its allocation entries; requires `Idempotency-Key` | Bearer token |
 
 Business endpoints will be added under `/api/v1` and protected by authentication and per-user authorisation.
 
