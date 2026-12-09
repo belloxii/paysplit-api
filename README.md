@@ -135,4 +135,4 @@ Savings wallets are user-owned destinations backed by the existing wallet accoun
 
 ## Phase 3 — salary schedules and cycles
 
-Salary schedules store expected pay frequency and the next payday. Dates are planning information only: a scheduled date never credits a wallet or automatically executes an allocation. Verified Flutterwave deposits are recorded as cycles when a schedule is active. An authenticated manual run can allocate existing Available funds using savings rules, with idempotency protection; beneficiary payouts remain restricted to verified deposits and approved KYC.
+See [Phase 3 API and safety notes](docs/PHASE-3.md). Salary schedules store expected pay frequency and the next payday. Dates are planning information only: a scheduled date never credits a wallet or automatically executes an allocation. Verified Flutterwave deposits are recorded as cycles when a schedule is active. An authenticated manual run can allocate existing Available funds using savings rules, with idempotency protection; beneficiary payouts remain restricted to verified deposits and approved KYC.
