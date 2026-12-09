@@ -1,0 +1,128 @@
+package com.paysplit.api.rules;
+
+import com.paysplit.api.allocation.AllocationCalculator;
+import com.paysplit.api.allocation.AllocationPreview;
+import com.paysplit.api.allocation.AllocationRuleInput;
+import com.paysplit.api.allocation.AllocationRuleType;
+import com.paysplit.api.user.AppUser;
+import com.paysplit.api.user.AppUserRepository;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class AllocationRuleService {
+
+    private static final long MAX_BASIS_POINTS = 10_000L;
+
+    private final AllocationRuleRepository rules;
+    private final AppUserRepository users;
+    private final AllocationCalculator calculator;
+
+    public AllocationRuleService(
+            AllocationRuleRepository rules,
+            AppUserRepository users,
+            AllocationCalculator calculator) {
+        this.rules = rules;
+        this.users = users;
+        this.calculator = calculator;
+    }
+
+    @Transactional(readOnly = true)
+    public List<AllocationRuleResponse> list(String email) {
+        UUID userId = requireUser(email).getId();
+        return rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(userId)
+                .stream()
+                .map(AllocationRuleResponse::from)
+                .toList();
+    }
+
+    @Transactional
+    public AllocationRuleResponse create(String email, AllocationRuleRequest request) {
+        AppUser user = requireUser(email);
+        validateValue(request.type(), request.value());
+        AllocationRuleEntity saved = rules.save(new AllocationRuleEntity(
+                user.getId(),
+                request.name().trim(),
+                request.type(),
+                request.value(),
+                request.priority(),
+                request.enabled(),
+                request.destinationType().trim().toUpperCase(),
+                cleanReference(request.destinationReference())
+        ));
+        return AllocationRuleResponse.from(saved);
+    }
+
+    @Transactional
+    public AllocationRuleResponse update(
+            String email, UUID ruleId, AllocationRuleRequest request) {
+        UUID userId = requireUser(email).getId();
+        validateValue(request.type(), request.value());
+        AllocationRuleEntity rule = findOwnedRule(ruleId, userId);
+        rule.update(
+                request.name().trim(),
+                request.type(),
+                request.value(),
+                request.priority(),
+                request.enabled(),
+                request.destinationType().trim().toUpperCase(),
+                cleanReference(request.destinationReference())
+        );
+        return AllocationRuleResponse.from(rule);
+    }
+
+    @Transactional
+    public void delete(String email, UUID ruleId) {
+        UUID userId = requireUser(email).getId();
+        rules.delete(findOwnedRule(ruleId, userId));
+    }
+
+    @Transactional(readOnly = true)
+    public AllocationPreview preview(String email, long depositAmountMinor) {
+        UUID userId = requireUser(email).getId();
+        List<AllocationRuleInput> inputs = rules
+                .findAllByUserIdOrderByPriorityAscCreatedAtAsc(userId)
+                .stream()
+                .map(rule -> new AllocationRuleInput(
+                        rule.getId().toString(),
+                        rule.getName(),
+                        rule.getType(),
+                        rule.getValue(),
+                        rule.getPriority(),
+                        rule.isEnabled()
+                ))
+                .toList();
+        try {
+            return calculator.preview(depositAmountMinor, inputs);
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    exception.getMessage(), exception);
+        }
+    }
+
+    private AppUser requireUser(String email) {
+        return users.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+    }
+
+    private AllocationRuleEntity findOwnedRule(UUID id, UUID userId) {
+        return rules.findByIdAndUserId(id, userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Allocation rule was not found."));
+    }
+
+    private void validateValue(AllocationRuleType type, long value) {
+        if (type == AllocationRuleType.PERCENTAGE && value > MAX_BASIS_POINTS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Percentage value must be between 1 and 10000 basis points.");
+        }
+    }
+
+    private String cleanReference(String reference) {
+        return reference == null || reference.isBlank() ? null : reference.trim();
+    }
+}
