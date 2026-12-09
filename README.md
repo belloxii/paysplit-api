@@ -14,7 +14,7 @@ Spring Boot backend for PaySplit, an income-allocation application.
 - Spring Data JPA / Hibernate
 - PostgreSQL
 - Flyway
-- JUnit 5, Mockito and Spring Security Test
+- JUnit 5
 
 ## Requirements
 
@@ -36,7 +36,6 @@ Spring Boot backend for PaySplit, an income-allocation application.
    mvn spring-boot:run
    ```
 
-   
 
 3. Run backend tests (PostgreSQL must be running):
 
@@ -64,7 +63,7 @@ The API reads database settings from environment variables. Defaults are provide
 | `JWT_SECRET` | local-only development key | Base64-encoded signing key; set a unique secret in deployment |
 | `JWT_EXPIRATION_MS` | `3600000` | Access-token lifetime in milliseconds |
 
-Never commit production credentials or real provider secrets.
+Never commit production credentials or real provider secrets. Generate a unique deployment signing key with `openssl rand -base64 48`; do not use the local development default.
 
 ## API
 
@@ -81,7 +80,7 @@ Never commit production credentials or real provider secrets.
 | GET | `/api/v1/deposits` | List the authenticated user's simulated deposits and allocations | Bearer token |
 | POST | `/api/v1/deposits/simulate` | Record a simulated deposit and its allocation entries; requires `Idempotency-Key` | Bearer token |
 
-Business endpoints will be added under `/api/v1` and protected by authentication and per-user authorisation.
+All private business endpoints are protected by bearer-token authentication and per-user authorisation.
 
 ## Financial safety
 
