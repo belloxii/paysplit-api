@@ -1,7 +1,6 @@
 package com.paysplit.api.deposits;
 
 import jakarta.validation.Valid;
-import java.net.URI;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -35,7 +34,6 @@ public class DepositController {
             @Valid @RequestBody SimulateDepositRequest request) {
         DepositResponse created = service.simulate(
                 principal.getUsername(), idempotencyKey, request);
-        return ResponseEntity.created(URI.create("/api/v1/deposits/" + created.id()))
-                .body(created);
+        return ResponseEntity.ok(created);
     }
 }
