@@ -1,5 +1,6 @@
 package com.paysplit.api.rules;
 
+import com.paysplit.api.audit.AuditEventService;
 import com.paysplit.api.allocation.AllocationCalculator;
 import com.paysplit.api.allocation.AllocationPreview;
 import com.paysplit.api.allocation.AllocationRuleInput;
@@ -7,6 +8,7 @@ import com.paysplit.api.allocation.AllocationRuleType;
 import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -21,14 +23,17 @@ public class AllocationRuleService {
     private final AllocationRuleRepository rules;
     private final AppUserRepository users;
     private final AllocationCalculator calculator;
+    private final AuditEventService auditEvents;
 
     public AllocationRuleService(
             AllocationRuleRepository rules,
             AppUserRepository users,
-            AllocationCalculator calculator) {
+            AllocationCalculator calculator,
+            AuditEventService auditEvents) {
         this.rules = rules;
         this.users = users;
         this.calculator = calculator;
+        this.auditEvents = auditEvents;
     }
 
     @Transactional(readOnly = true)
@@ -54,6 +59,8 @@ public class AllocationRuleService {
                 request.destinationType().trim().toUpperCase(java.util.Locale.ROOT),
                 cleanReference(request.destinationReference())
         ));
+        auditEvents.record(user.getId(), "ALLOCATION_RULE", saved.getId(), "RULE_CREATED",
+                Map.of("name", saved.getName(), "type", saved.getType().name(), "value", saved.getValue()));
         return AllocationRuleResponse.from(saved);
     }
 
@@ -72,13 +79,18 @@ public class AllocationRuleService {
                 request.destinationType().trim().toUpperCase(java.util.Locale.ROOT),
                 cleanReference(request.destinationReference())
         );
+        auditEvents.record(userId, "ALLOCATION_RULE", rule.getId(), "RULE_UPDATED",
+                Map.of("name", rule.getName(), "type", rule.getType().name(), "value", rule.getValue()));
         return AllocationRuleResponse.from(rule);
     }
 
     @Transactional
     public void delete(String email, UUID ruleId) {
         UUID userId = requireUser(email).getId();
-        rules.delete(findOwnedRule(ruleId, userId));
+        AllocationRuleEntity rule = findOwnedRule(ruleId, userId);
+        auditEvents.record(userId, "ALLOCATION_RULE", rule.getId(), "RULE_DELETED",
+                Map.of("name", rule.getName(), "type", rule.getType().name(), "value", rule.getValue()));
+        rules.delete(rule);
     }
 
     @Transactional(readOnly = true)
