@@ -87,6 +87,10 @@ All private routes require a bearer token returned by registration or login. All
 | POST | `/api/v1/savings-wallets` | Create a named savings wallet |
 | PUT | `/api/v1/savings-wallets/{id}` | Update an owned savings wallet |
 | DELETE | `/api/v1/savings-wallets/{id}` | Archive an eligible savings wallet without deleting ledger history |
+| GET | `/api/v1/salary-schedule` | Retrieve the user's salary schedule |
+| PUT | `/api/v1/salary-schedule` | Create or update the salary schedule |
+| GET | `/api/v1/salary-cycles` | List salary-cycle execution history |
+| POST | `/api/v1/salary-cycles/run-now` | Execute an idempotent manual savings allocation |
 | GET/POST | `/api/v1/transfers` | List or initiate wallet-backed bank transfers |
 | POST | `/api/v1/webhooks/flutterwave` | Signed Flutterwave collection/transfer webhook |
 | POST | `/api/v1/webhooks/dojah/kyc` | Signed Dojah KYC webhook |
@@ -127,3 +131,8 @@ The payout dispatcher runs every 15 seconds by default. Configure `APP_PAYOUT_DI
 ## Phase 2 — managed savings wallets
 
 Savings wallets are user-owned destinations backed by the existing wallet account and ledger. Allocation rules must reference an active wallet ID; each wallet can have one rule. Archive is non-destructive and is blocked while a rule is linked or the balance is non-zero. See the frontend repository's [Phase 2 implementation notes](https://github.com/belloxii/paysplit/blob/phase-2/wallet-destinations/docs/PHASE-2.md).
+
+
+## Phase 3 — salary schedules and cycles
+
+Salary schedules store expected pay frequency and the next payday. Dates are planning information only: a scheduled date never credits a wallet or automatically executes an allocation. Verified Flutterwave deposits are recorded as cycles when a schedule is active. An authenticated manual run can allocate existing Available funds using savings rules, with idempotency protection; beneficiary payouts remain restricted to verified deposits and approved KYC.
