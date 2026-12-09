@@ -114,6 +114,18 @@ public class FlutterwavePaymentService {
     }
 
     @Transactional
+    public PaymentIntentResponse reconcileForAdmin(UUID intentId) {
+        PaymentIntentEntity intent = intents.findById(intentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment intent not found."));
+        String providerId = intent.getProviderTransactionId();
+        if (providerId == null || !providerId.matches("[0-9]{1,30}")) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "No verified Flutterwave transaction ID is stored for this payment yet.");
+        }
+        return verify(intent, Long.parseLong(providerId));
+    }
+
+    @Transactional
     public void verifyWebhook(String txRef, long transactionId) {
         var intent = intents.findByTxRef(txRef);
         if (intent.isPresent()) {
@@ -124,7 +136,6 @@ public class FlutterwavePaymentService {
         if (account.isPresent()) {
             verifyVirtualAccount(account.get(), transactionId);
         }
-        // Ignore unrelated Flutterwave events; this endpoint may receive other account events.
     }
 
     private void verifyVirtualAccount(VirtualAccountEntity account, long transactionId) {
@@ -170,7 +181,6 @@ public class FlutterwavePaymentService {
         if (transactionId <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid Flutterwave transaction ID is required.");
         }
-        if ("SUCCESSFUL".equals(intent.getStatus())) return PaymentIntentResponse.from(intent);
         try {
             JsonNode response = client.get().uri("/transactions/{id}/verify", transactionId)
                     .header("Authorization", "Bearer " + secretKey)
@@ -184,7 +194,7 @@ public class FlutterwavePaymentService {
             String providerStatus = data.path("status").asText();
             BigDecimal amount = data.path("amount").decimalValue();
             BigDecimal expected = BigDecimal.valueOf(intent.getAmountMinor(), 2);
-            if (!intent.getTxRef().equals(providerRef) || !"NGN".equalsIgnoreCase(currency)
+            if (!intent.getTxRef().equals(providerRef) || !intent.getCurrency().equalsIgnoreCase(currency)
                     || amount.compareTo(expected) != 0) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Flutterwave transaction details do not match the expected payment.");
