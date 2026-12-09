@@ -9,6 +9,7 @@ import com.paysplit.api.kyc.KycSessionRepository;
 import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
 import com.paysplit.api.wallet.WalletService;
+import com.paysplit.api.notifications.NotificationService;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -32,18 +33,20 @@ public class FlutterwaveTransferService {
     private final TransferRepository transfers;
     private final WalletService wallets;
     private final AuditEventService auditEvents;
+    private final NotificationService notifications;
     private final RestClient client;
     private final String secretKey;
 
     public FlutterwaveTransferService(AppUserRepository users, BeneficiaryRepository beneficiaries,
             KycSessionRepository kycSessions, BeneficiaryDataCrypto crypto,
             TransferRepository transfers, WalletService wallets, AuditEventService auditEvents,
+            NotificationService notifications,
             RestClient.Builder builder,
             @Value("${app.flutterwave.base-url:https://api.flutterwave.com/v3}") String baseUrl,
             @Value("${app.flutterwave.secret-key:}") String secretKey) {
         this.users = users; this.beneficiaries = beneficiaries; this.kycSessions = kycSessions;
         this.crypto = crypto; this.transfers = transfers; this.wallets = wallets;
-        this.auditEvents = auditEvents; this.client = builder.baseUrl(baseUrl).build();
+        this.auditEvents = auditEvents; this.notifications = notifications; this.client = builder.baseUrl(baseUrl).build();
         this.secretKey = secretKey;
     }
 
@@ -121,6 +124,8 @@ public class FlutterwaveTransferService {
         } catch (RestClientException | NumberFormatException exception) {
             transfer.markPendingReview();
         }
+        notifications.create(user.getId(), "TRANSFER", "Bank transfer initiated",
+                "Your transfer of NGN " + (request.amountMinor() / 100) + " is " + transfer.getStatus().toLowerCase().replace("_", " ") + ".");
         auditEvents.record(user.getId(), "TRANSFER", transfer.getId(), "TRANSFER_INITIATED",
                 Map.of("reference", reference, "amountMinor", request.amountMinor(),
                         "beneficiaryId", beneficiary.getId().toString(), "status", transfer.getStatus()));
@@ -163,12 +168,16 @@ public class FlutterwaveTransferService {
             }
             if ("SUCCESSFUL".equalsIgnoreCase(providerStatus)) {
                 transfer.markSuccessful(Long.toString(transferId));
+                notifications.create(transfer.getUserId(), "TRANSFER", "Transfer successful",
+                        "Your bank transfer has been confirmed by Flutterwave.");
                 auditEvents.record(transfer.getUserId(), "TRANSFER", transfer.getId(), "TRANSFER_SUCCEEDED",
                         Map.of("reference", reference, "amountMinor", transfer.getAmountMinor()));
             } else if ("FAILED".equalsIgnoreCase(providerStatus)) {
                 transfer.markFailed(Long.toString(transferId));
                 wallets.refundTransfer(transfer.getUserId(), transfer.getWalletAccountId(),
                         transfer.getId(), transfer.getAmountMinor());
+                notifications.create(transfer.getUserId(), "TRANSFER", "Transfer failed and refunded",
+                        "Your bank transfer failed. The reserved amount was returned to your wallet.");
                 auditEvents.record(transfer.getUserId(), "TRANSFER", transfer.getId(), "TRANSFER_FAILED_REFUNDED",
                         Map.of("reference", reference, "amountMinor", transfer.getAmountMinor()));
             } else {
