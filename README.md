@@ -91,10 +91,10 @@ All private routes require a bearer token returned by registration or login. All
 - Money is stored as integer kobo. Allocation percentages are stored as basis points.
 - A verified Flutterwave collection is checked server-to-server and recorded idempotently.
 - Verified collections credit the Available wallet; allocation amounts move to separate Savings buckets through double-sided ledger entries.
-- Simulated deposits never credit wallets.
+- Simulated deposits never credit wallets. Automatic allocations run when a verified deposit is posted; users can also execute a manual split from Available funds.
 - Beneficiaries can only be created after an APPROVED Dojah session. Account numbers are encrypted at rest with AES-256-GCM and are masked in API responses.
 - Transfers require approved KYC and sufficient wallet funds. Funds are reserved before the provider call. Flutterwave transfer webhooks are verified server-to-server; failed transfers are refunded idempotently. Ambiguous responses remain reserved for reconciliation.
-- KYC widget callbacks are not authoritative. The backend validates the signed raw-body webhook and checks the completed result and verification-step statuses.
+- In-app notifications are generated for verified deposits, KYC decisions and payout transfer outcomes. Email/SMS delivery is not connected.\n- KYC widget callbacks are not authoritative. The backend validates the signed raw-body webhook and checks the completed result and verification-step statuses.
 - Raw KYC webhook payloads are not persisted.
 
 ## Important sandbox limitations
