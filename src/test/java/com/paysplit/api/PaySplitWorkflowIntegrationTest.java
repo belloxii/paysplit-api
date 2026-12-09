@@ -1,0 +1,185 @@
+package com.paysplit.api;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class PaySplitWorkflowIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Test
+    void userCanCreateRulesPreviewAndSimulateAnIdempotentDeposit() throws Exception {
+        String token = register("workflow-" + UUID.randomUUID() + "@example.test");
+
+        MvcResult fixedRuleResult = mockMvc.perform(post("/api/v1/rules")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Emergency savings",
+                                  "type": "FIXED",
+                                  "value": 1000000,
+                                  "priority": 1,
+                                  "enabled": true,
+                                  "destinationType": "LABEL",
+                                  "destinationReference": null
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.value").value(1000000))
+                .andReturn();
+        String fixedRuleId = objectMapper.readTree(
+                fixedRuleResult.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(post("/api/v1/rules")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Giving",
+                                  "type": "PERCENTAGE",
+                                  "value": 1000,
+                                  "priority": 2,
+                                  "enabled": true,
+                                  "destinationType": "LABEL",
+                                  "destinationReference": null
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/v1/allocations/preview")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"depositAmountMinor": 10000000}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalAllocatedMinor").value(2000000))
+                .andExpect(jsonPath("$.remainingMinor").value(8000000))
+                .andExpect(jsonPath("$.allocations.length()").value(2));
+
+        MvcResult firstDeposit = mockMvc.perform(post("/api/v1/deposits/simulate")
+                        .header("Authorization", bearer(token))
+                        .header("Idempotency-Key", "workflow-deposit-001")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amountMinor": 10000000, "currency": "NGN"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SIMULATED"))
+                .andExpect(jsonPath("$.totalAllocatedMinor").value(2000000))
+                .andExpect(jsonPath("$.allocations.length()").value(2))
+                .andReturn();
+
+        JsonNode firstBody = objectMapper.readTree(firstDeposit.getResponse().getContentAsString());
+        String depositId = firstBody.get("id").asText();
+
+        mockMvc.perform(post("/api/v1/deposits/simulate")
+                        .header("Authorization", bearer(token))
+                        .header("Idempotency-Key", "workflow-deposit-001")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amountMinor": 10000000, "currency": "NGN"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(depositId));
+
+        mockMvc.perform(post("/api/v1/deposits/simulate")
+                        .header("Authorization", bearer(token))
+                        .header("Idempotency-Key", "workflow-deposit-001")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amountMinor": 11000000, "currency": "NGN"}
+                                """))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(delete("/api/v1/rules/" + fixedRuleId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isNoContent());
+
+        MvcResult history = mockMvc.perform(get("/api/v1/deposits")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].allocations.length()").value(2))
+                .andReturn();
+
+        JsonNode historyBody = objectMapper.readTree(history.getResponse().getContentAsString());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                historyBody.get(0).get("allocations").get(0).get("ruleId").isNull(),
+                "Deleting a rule must not delete its historical allocation entry."
+        );
+    }
+
+    @Test
+    void usersCannotReadOrDeleteAnotherUsersRules() throws Exception {
+        String ownerToken = register("owner-" + UUID.randomUUID() + "@example.test");
+        MvcResult ruleResult = mockMvc.perform(post("/api/v1/rules")
+                        .header("Authorization", bearer(ownerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Private savings",
+                                  "type": "FIXED",
+                                  "value": 500000,
+                                  "priority": 1,
+                                  "enabled": true,
+                                  "destinationType": "LABEL",
+                                  "destinationReference": null
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String ruleId = objectMapper.readTree(
+                ruleResult.getResponse().getContentAsString()).get("id").asText();
+
+        String otherToken = register("other-" + UUID.randomUUID() + "@example.test");
+
+        mockMvc.perform(get("/api/v1/rules")
+                        .header("Authorization", bearer(otherToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+
+        mockMvc.perform(delete("/api/v1/rules/" + ruleId)
+                        .header("Authorization", bearer(otherToken)))
+                .andExpect(status().isNotFound());
+    }
+
+    private String register(String email) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new RegisterPayload("Integration Test", email, "very-secure-password"))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString())
+                .get("accessToken").asText();
+    }
+
+    private String bearer(String token) {
+        return "Bearer " + token;
+    }
+
+    private record RegisterPayload(String fullName, String email, String password) {
+    }
+}
