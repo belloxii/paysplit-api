@@ -45,3 +45,12 @@ Flyway migration `V16__salary_payday_reminders.sql` adds `last_reminded_pay_date
 - Email or SMS delivery; notifications remain in-app.
 - Production activation of Flutterwave or Dojah.
 - A claim that provider sandbox round trips have passed; these still require the user's own sandbox credentials and webhook setup.
+
+## Verification
+
+Run the backend test suite and container build before merging:
+
+```bash
+mvn -B verify
+docker build -t paysplit-api:ci .
+```
