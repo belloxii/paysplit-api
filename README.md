@@ -56,6 +56,8 @@ curl http://localhost:8080/api/v1/health
 | `DOJAH_WEBHOOK_SECRET` | Per-subscription Dojah webhook HMAC secret |
 | `BENEFICIARY_DATA_ENCRYPTION_KEY` | Base64-encoded 32-byte AES-256-GCM key |
 | `BENEFICIARY_DATA_HASH_KEY` | Separate base64-encoded 32-byte HMAC key |
+| `APP_SALARY_REMINDER_INTERVAL_MS` | Payday reminder poll interval; defaults to one hour |
+| `APP_SALARY_REMINDER_INITIAL_DELAY_MS` | Initial reminder poll delay; defaults to 30 seconds |
 
 See [Provider integrations](docs/PROVIDER-INTEGRATIONS.md) for dashboard setup, webhook URLs and key generation. Keep all provider secrets and data-protection keys in backend deployment secrets. Never commit them or expose them as `NEXT_PUBLIC_*`.
 
@@ -118,7 +120,6 @@ Do not enable live funds until provider sandbox tests, duplicate/retry tests, we
 - Frontend and project docs: https://github.com/belloxii/paysplit
 - Original Figma frontend: https://github.com/belloxii/paysplit-figma
 
-
 ## Destination-aware salary allocation
 
 Allocation rules can target an internal savings wallet or a saved bank beneficiary. Rules are evaluated in ascending priority; rules with equal priority retain their creation order. Percentages are calculated from gross verified income. If a rule cannot be funded from the remaining salary amount, it is recorded as skipped and later rules continue.
@@ -127,12 +128,14 @@ Beneficiary payout entries are created only from server-verified Flutterwave dep
 
 The payout dispatcher runs every 15 seconds by default. Configure `APP_PAYOUT_DISPATCH_INTERVAL_MS` (Spring property `app.payout.dispatch-interval-ms`) to change the interval. Do not enable live transfers until Flutterwave sandbox callbacks, KYC webhooks, and reconciliation behaviour have been tested.
 
-
 ## Phase 2 — managed savings wallets
 
 Savings wallets are user-owned destinations backed by the existing wallet account and ledger. Allocation rules must reference an active wallet ID; each wallet can have one rule. Archive is non-destructive and is blocked while a rule is linked or the balance is non-zero. See the frontend repository's [Phase 2 implementation notes](https://github.com/belloxii/paysplit/blob/phase-2/wallet-destinations/docs/PHASE-2.md).
 
-
 ## Phase 3 — salary schedules and cycles
 
 See [Phase 3 API and safety notes](docs/PHASE-3.md). Salary schedules store expected pay frequency and the next payday. Dates are planning information only: a scheduled date never credits a wallet or automatically executes an allocation. Verified Flutterwave deposits are recorded as cycles when a schedule is active. An authenticated manual run can allocate existing Available funds using savings rules, with idempotency protection; beneficiary payouts remain restricted to verified deposits and approved KYC.
+
+## Phase 4 — payday reminders and automation guardrails
+
+See [Phase 4 implementation notes](docs/PHASE-4.md). The backend checks due active schedules and creates one in-app reminder per expected payday. Row-level database locks and a persisted reminder date prevent duplicate reminders across concurrent API instances. Reminders never create deposits or move money: the existing verified Flutterwave pay-in remains the event that triggers automatic allocation.
