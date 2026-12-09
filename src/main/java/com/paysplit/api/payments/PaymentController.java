@@ -20,8 +20,9 @@ public class PaymentController {
     }
 
     @PostMapping("/verify")
-    public PaymentVerificationResponse verify(@RequestParam String tx_ref, @RequestParam String transaction_id) {
-        return service.verifyAndFulfil(tx_ref, transaction_id);
+    public PaymentVerificationResponse verify(@AuthenticationPrincipal UserDetails principal,
+            @RequestParam String tx_ref, @RequestParam String transaction_id) {
+        return service.verifyAndFulfilForUser(principal.getUsername(), tx_ref, transaction_id);
     }
 
     @PostMapping("/webhook")
