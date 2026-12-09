@@ -1,5 +1,7 @@
 # PaySplit API
 
+[![Backend CI](https://github.com/belloxii/paysplit-api/actions/workflows/ci.yml/badge.svg)](https://github.com/belloxii/paysplit-api/actions/workflows/ci.yml)
+
 Spring Boot backend for PaySplit, an income-allocation application.
 
 ## Stack
@@ -91,6 +93,8 @@ Business endpoints will be added under `/api/v1` and protected by authentication
 - Simulated allocation is never described as a completed bank transfer.
 
 The initial release does not intercept salary payments or hold customer funds. Any future live transfer feature requires supported provider capabilities, appropriate authorisation and compliance checks, verified webhooks, reconciliation, and production credentials.
+
+The CI workflow runs the full Spring Boot test suite against PostgreSQL 16, applies all Flyway migrations, validates the JPA schema, exercises account/rule/preview/deposit workflows, and builds the API Docker image.
 
 ## Frontend and project overview
 
