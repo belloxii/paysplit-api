@@ -130,6 +130,60 @@ public class DepositService {
                 .toList();
     }
 
+
+    /**
+     * Records a real collection only after the Flutterwave transaction has been
+     * verified server-to-server. Allocation entries are PLANNED, not transfers.
+     */
+    @Transactional
+    public DepositResponse recordFlutterwaveDeposit(String email, String txRef, long amountMinor) {
+        AppUser user = requireUser(email);
+        if (txRef == null || txRef.isBlank() || amountMinor <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Verified payment details are invalid.");
+        }
+        String key = "flutterwave:" + txRef.trim();
+        String fingerprint = fingerprint(user.getId(), amountMinor, "NGN");
+        var existing = deposits.findByUserIdAndIdempotencyKey(user.getId(), key);
+        if (existing.isPresent()) {
+            DepositEntity prior = existing.get();
+            if (!prior.getPayloadFingerprint().equals(fingerprint)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "This Flutterwave reference was already recorded with different payment details.");
+            }
+            return toResponse(prior);
+        }
+
+        List<AllocationRuleInput> inputs = rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(user.getId())
+                .stream()
+                .map(rule -> new AllocationRuleInput(rule.getId().toString(), rule.getName(),
+                        rule.getType(), rule.getValue(), rule.getPriority(), rule.isEnabled()))
+                .toList();
+        AllocationPreview preview;
+        try {
+            preview = calculator.preview(amountMinor, inputs);
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    exception.getMessage(), exception);
+        }
+
+        DepositEntity deposit = deposits.save(new DepositEntity(
+                user.getId(), amountMinor, "NGN", "FLUTTERWAVE", txRef.trim(),
+                key, fingerprint, "SUCCESSFUL"));
+        AllocationRunEntity run = runs.save(new AllocationRunEntity(
+                deposit.getId(), user.getId(), preview.totalAllocatedMinor(),
+                preview.remainingMinor(), "PLANNED"));
+        List<AllocationEntryEntity> plannedEntries = preview.allocations().stream()
+                .map(line -> new AllocationEntryEntity(run.getId(), UUID.fromString(line.ruleId()),
+                        line.name(), line.amountMinor(), "NGN", "PLANNED"))
+                .toList();
+        entries.saveAll(plannedEntries);
+        auditEvents.record(user.getId(), "DEPOSIT", deposit.getId(), "FLUTTERWAVE_DEPOSIT_VERIFIED",
+                Map.of("txRef", txRef, "amountMinor", amountMinor, "currency", "NGN",
+                        "totalAllocatedMinor", run.getTotalAllocatedMinor(),
+                        "remainingMinor", run.getRemainingMinor()));
+        return toResponse(deposit, run, plannedEntries);
+    }
+
     private DepositResponse toResponse(DepositEntity deposit) {
         AllocationRunEntity run = runs.findByDepositId(deposit.getId())
                 .orElseThrow(() -> new IllegalStateException("Deposit allocation record is missing."));
