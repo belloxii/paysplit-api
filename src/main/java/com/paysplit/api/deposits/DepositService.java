@@ -8,6 +8,7 @@ import com.paysplit.api.rules.AllocationRuleEntity;
 import com.paysplit.api.rules.AllocationRuleRepository;
 import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
+import com.paysplit.api.wallet.WalletService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -30,6 +31,7 @@ public class DepositService {
     private final AllocationEntryRepository entries;
     private final AllocationCalculator calculator;
     private final AuditEventService auditEvents;
+    private final WalletService walletService;
 
     public DepositService(
             AppUserRepository users,
@@ -38,7 +40,8 @@ public class DepositService {
             AllocationRunRepository runs,
             AllocationEntryRepository entries,
             AllocationCalculator calculator,
-            AuditEventService auditEvents) {
+            AuditEventService auditEvents,
+            WalletService walletService) {
         this.users = users;
         this.deposits = deposits;
         this.rules = rules;
@@ -46,6 +49,7 @@ public class DepositService {
         this.entries = entries;
         this.calculator = calculator;
         this.auditEvents = auditEvents;
+        this.walletService = walletService;
     }
 
     @Transactional
@@ -177,6 +181,7 @@ public class DepositService {
                         line.name(), line.amountMinor(), "NGN", "PLANNED"))
                 .toList();
         entries.saveAll(plannedEntries);
+        walletService.postVerifiedDeposit(user.getId(), deposit, run, plannedEntries);
         auditEvents.record(user.getId(), "DEPOSIT", deposit.getId(), "FLUTTERWAVE_DEPOSIT_VERIFIED",
                 Map.of("txRef", txRef, "amountMinor", amountMinor, "currency", "NGN",
                         "totalAllocatedMinor", run.getTotalAllocatedMinor(),
