@@ -14,8 +14,13 @@ public class AllocationCalculator {
     private static final long BASIS_POINTS_DENOMINATOR = 10_000L;
 
     /**
-     * Calculates every percentage against the gross deposit. Percentage values
-     * are basis points (10_000 = 100%). Division rounds down to the nearest kobo.
+     * Calculates percentages against gross income. Rules are evaluated by
+     * ascending priority; Java's stable sort preserves the caller's creation-time
+     * order for rules with equal priority.
+     *
+     * A rule that cannot be funded is skipped rather than causing the whole
+     * salary run to fail. Later rules are still evaluated against the remaining
+     * balance. Percentage amounts are always calculated from gross income.
      */
     public AllocationPreview preview(long depositAmountMinor, List<AllocationRuleInput> rules) {
         if (depositAmountMinor <= 0) {
@@ -32,31 +37,39 @@ public class AllocationCalculator {
 
         List<AllocationRuleInput> orderedRules = rules.stream()
                 .filter(AllocationRuleInput::enabled)
-                .sorted(Comparator.comparingInt(AllocationRuleInput::priority)
-                        .thenComparing(AllocationRuleInput::id))
+                .sorted(Comparator.comparingInt(AllocationRuleInput::priority))
                 .toList();
 
         List<AllocationLine> lines = new ArrayList<>();
+        List<AllocationSkippedRule> skipped = new ArrayList<>();
         long totalAllocated = 0L;
 
         for (AllocationRuleInput rule : orderedRules) {
             long amount = calculateAmount(depositAmountMinor, rule);
             if (amount == 0L) {
+                skipped.add(new AllocationSkippedRule(rule.id(), rule.name().trim(), 0L,
+                        "ROUNDED_TO_ZERO"));
                 continue;
             }
-            totalAllocated = Math.addExact(totalAllocated, amount);
-            if (totalAllocated > depositAmountMinor) {
-                throw new IllegalArgumentException(
-                        "Allocation rules exceed the available deposit amount.");
+
+            long remaining = depositAmountMinor - totalAllocated;
+            if (amount > remaining) {
+                skipped.add(new AllocationSkippedRule(rule.id(), rule.name().trim(), amount,
+                        "INSUFFICIENT_REMAINING_FUNDS"));
+                continue;
             }
-            lines.add(new AllocationLine(rule.id(), rule.name().trim(), amount, rule.destinationType(), rule.destinationReference()));
+
+            totalAllocated = Math.addExact(totalAllocated, amount);
+            lines.add(new AllocationLine(rule.id(), rule.name().trim(), amount,
+                    rule.destinationType(), rule.destinationReference()));
         }
 
         return new AllocationPreview(
                 depositAmountMinor,
                 totalAllocated,
                 depositAmountMinor - totalAllocated,
-                lines
+                lines,
+                skipped
         );
     }
 
