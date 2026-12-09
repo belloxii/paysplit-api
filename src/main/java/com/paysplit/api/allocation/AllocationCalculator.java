@@ -46,6 +46,21 @@ public class AllocationCalculator {
 
         for (AllocationRuleInput rule : orderedRules) {
             long amount = calculateAmount(depositAmountMinor, rule);
+            if ("BENEFICIARY".equalsIgnoreCase(rule.destinationType())) {
+                if (amount < 100L) {
+                    skipped.add(new AllocationSkippedRule(rule.id(), rule.name().trim(), amount,
+                            "BELOW_MINIMUM_BANK_TRANSFER"));
+                    continue;
+                }
+                if (rule.type() == AllocationRuleType.FIXED && amount % 100L != 0L) {
+                    skipped.add(new AllocationSkippedRule(rule.id(), rule.name().trim(), amount,
+                            "FIXED_BENEFICIARY_PAYOUT_MUST_BE_WHOLE_NAIRA"));
+                    continue;
+                }
+                if (rule.type() == AllocationRuleType.PERCENTAGE) {
+                    amount -= amount % 100L;
+                }
+            }
             if (amount == 0L) {
                 skipped.add(new AllocationSkippedRule(rule.id(), rule.name().trim(), 0L,
                         "ROUNDED_TO_ZERO"));
