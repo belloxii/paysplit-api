@@ -77,7 +77,7 @@ public class DojahKycService {
             case "completed" -> nextStatus = passesAllChecks(payload) ? "APPROVED" : "NEEDS_REVIEW";
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported Dojah verification status.");
         }
-        if (!isTerminal(session.getStatus()) || session.getStatus().equals(nextStatus)) {
+        if (!isTerminal(session.getStatus()) && !session.getStatus().equals(nextStatus)) {
             session.updateStatus(nextStatus);
             notifications.create(session.getUserId(), "KYC", "Identity verification update",
                     "Your Dojah verification status is now " + nextStatus.replace("_", " ").toLowerCase() + ".");
