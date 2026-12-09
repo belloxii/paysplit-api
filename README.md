@@ -82,6 +82,7 @@ All private routes require a bearer token returned by registration or login. All
 | POST | `/api/v1/beneficiaries/resolve` | Resolve bank account name |
 | GET/POST | `/api/v1/beneficiaries` | List or create KYC-approved beneficiaries |
 | GET | `/api/v1/wallets` | List Available and Savings wallet balances |
+| GET | `/api/v1/savings-wallets` | List the authenticated user's named savings wallets |\n| POST | `/api/v1/savings-wallets` | Create a named savings wallet |\n| PUT | `/api/v1/savings-wallets/{id}` | Update an owned savings wallet |\n| DELETE | `/api/v1/savings-wallets/{id}` | Archive an eligible savings wallet without deleting ledger history |
 | GET/POST | `/api/v1/transfers` | List or initiate wallet-backed bank transfers |
 | POST | `/api/v1/webhooks/flutterwave` | Signed Flutterwave collection/transfer webhook |
 | POST | `/api/v1/webhooks/dojah/kyc` | Signed Dojah KYC webhook |
@@ -116,3 +117,8 @@ Allocation rules can target an internal savings wallet or a saved bank beneficia
 Beneficiary payout entries are created only from server-verified Flutterwave deposits. Their amounts are moved from spendable Available funds into a separate Pending payouts wallet. This ring-fences the money so manual transfers cannot spend it while KYC or provider processing is pending. Payout dispatch is idempotent per allocation entry, uses a persisted pending state, retries stale processing entries, and links the resulting transfer to the allocation run. KYC-blocked entries remain in Pending payouts and are retried after the user's latest KYC session becomes approved. Verified failed payouts are refunded to Available. Ambiguous provider outcomes remain reserved and require provider reconciliation; they are never automatically refunded.
 
 The payout dispatcher runs every 15 seconds by default. Configure `APP_PAYOUT_DISPATCH_INTERVAL_MS` (Spring property `app.payout.dispatch-interval-ms`) to change the interval. Do not enable live transfers until Flutterwave sandbox callbacks, KYC webhooks, and reconciliation behaviour have been tested.
+
+
+## Phase 2 — managed savings wallets
+
+Savings wallets are user-owned destinations backed by the existing wallet account and ledger. Allocation rules must reference an active wallet ID; each wallet can have one rule. Archive is non-destructive and is blocked while a rule is linked or the balance is non-zero. See the frontend repository's [Phase 2 implementation notes](https://github.com/belloxii/paysplit/blob/main/docs/PHASE-2.md).
