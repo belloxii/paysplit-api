@@ -70,6 +70,12 @@ class AllocationCalculatorTest {
     }
 
     @Test
+    void rejectsNullRulesWithAValidationError() {
+        assertThrows(IllegalArgumentException.class, () ->
+                calculator.preview(10_000L, java.util.Arrays.asList((AllocationRuleInput) null)));
+    }
+
+    @Test
     void rejectsDuplicateRuleIds() {
         assertThrows(IllegalArgumentException.class, () -> calculator.preview(10_000L, List.of(
                 new AllocationRuleInput("same", "One", AllocationRuleType.FIXED,
