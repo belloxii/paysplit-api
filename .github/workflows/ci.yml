@@ -46,3 +46,5 @@ jobs:
           cache: maven
       - name: Verify
         run: mvn -B verify
+      - name: Build Docker image
+        run: docker build -t paysplit-api:ci .
