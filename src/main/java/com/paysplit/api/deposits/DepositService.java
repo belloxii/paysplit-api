@@ -1,5 +1,6 @@
 package com.paysplit.api.deposits;
 
+import com.paysplit.api.audit.AuditEventService;
 import com.paysplit.api.allocation.AllocationCalculator;
 import com.paysplit.api.allocation.AllocationPreview;
 import com.paysplit.api.allocation.AllocationRuleInput;
@@ -12,6 +13,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -27,6 +29,7 @@ public class DepositService {
     private final AllocationRunRepository runs;
     private final AllocationEntryRepository entries;
     private final AllocationCalculator calculator;
+    private final AuditEventService auditEvents;
 
     public DepositService(
             AppUserRepository users,
@@ -34,13 +37,15 @@ public class DepositService {
             AllocationRuleRepository rules,
             AllocationRunRepository runs,
             AllocationEntryRepository entries,
-            AllocationCalculator calculator) {
+            AllocationCalculator calculator,
+            AuditEventService auditEvents) {
         this.users = users;
         this.deposits = deposits;
         this.rules = rules;
         this.runs = runs;
         this.entries = entries;
         this.calculator = calculator;
+        this.auditEvents = auditEvents;
     }
 
     @Transactional
@@ -104,6 +109,14 @@ public class DepositService {
                 ))
                 .toList();
         entries.saveAll(newEntries);
+        auditEvents.record(user.getId(), "DEPOSIT", deposit.getId(), "DEPOSIT_SIMULATED",
+                Map.of(
+                        "amountMinor", deposit.getAmountMinor(),
+                        "currency", deposit.getCurrency(),
+                        "totalAllocatedMinor", run.getTotalAllocatedMinor(),
+                        "remainingMinor", run.getRemainingMinor(),
+                        "source", deposit.getSource()
+                ));
 
         return toResponse(deposit, run, newEntries);
     }
