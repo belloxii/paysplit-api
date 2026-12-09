@@ -36,7 +36,13 @@ Spring Boot backend for PaySplit, an income-allocation application.
 
    
 
-3. Check health:
+3. Run backend tests (PostgreSQL must be running):
+
+   ```bash
+   mvn -B verify
+   ```
+
+4. Check health:
 
    ```bash
    curl http://localhost:8080/api/v1/health
