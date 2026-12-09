@@ -31,6 +31,7 @@ public class AllocationRunEntity {
         this.status = status;
         this.createdAt = Instant.now();
     }
+    public void markPosted() { this.status = "POSTED"; }
     public UUID getId() { return id; }
     public UUID getDepositId() { return depositId; }
     public UUID getUserId() { return userId; }
