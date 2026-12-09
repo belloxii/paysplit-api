@@ -63,6 +63,8 @@ The API reads database settings from environment variables. Defaults are provide
 | `JWT_SECRET` | local-only development key | Base64-encoded signing key; set a unique secret in deployment |
 | `JWT_EXPIRATION_MS` | `3600000` | Access-token lifetime in milliseconds |
 
+Flutterwave integration is planned using Standard Checkout. The backend will require `FLW_SECRET_KEY`, `FLW_WEBHOOK_HASH`, and `FLW_REDIRECT_URL` when the integration is implemented. These are server-only values; never expose them through `NEXT_PUBLIC_*` or commit real credentials.
+
 Never commit production credentials or real provider secrets. Generate a unique deployment signing key with `openssl rand -base64 48`; do not use the local development default.
 
 ## API
