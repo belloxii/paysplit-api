@@ -21,8 +21,9 @@ public class SalaryController {
     public SalaryController(SalaryCycleService service) { this.service = service; }
 
     @GetMapping("/salary-schedule")
-    public SalaryScheduleResponse schedule(@AuthenticationPrincipal UserDetails principal) {
-        return service.getSchedule(principal.getUsername());
+    public ResponseEntity<SalaryScheduleResponse> schedule(@AuthenticationPrincipal UserDetails principal) {
+        SalaryScheduleResponse schedule = service.getSchedule(principal.getUsername());
+        return schedule == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(schedule);
     }
 
     @PutMapping("/salary-schedule")
