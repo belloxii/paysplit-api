@@ -74,3 +74,17 @@ Account numbers are encrypted at rest with AES-256-GCM. A separate HMAC-SHA256 k
 Generate each independently with `openssl rand -base64 32`. Keep both only in backend deployment secrets. If either key is lost, stored account numbers cannot be decrypted; maintain secure backups and a rotation plan.
 
 Beneficiary creation does not initiate a payout. Transfers remain disabled until a funded wallet/ledger, transfer authorization, idempotency, provider verification, reversal handling and end-to-end payout tests are implemented.
+
+## Internal wallets and bank payouts
+
+Verified Flutterwave collections are posted into the user's internal NGN wallet ledger. The Available wallet receives the verified amount; each configured allocation is moved into its own savings bucket. Every movement is represented by a separate append-only ledger entry. Simulated deposits do not credit wallets.
+
+The backend exposes:
+
+- `GET /api/v1/wallets` — returns the authenticated user's wallet buckets and balances.
+- `POST /api/v1/transfers` — initiates a whole-naira transfer from one of the user's wallet buckets to one of their saved beneficiaries. Requires `Idempotency-Key`, approved KYC and sufficient wallet funds.
+- `GET /api/v1/transfers` — lists only the authenticated user's transfers.
+
+The payout service reserves wallet funds before calling Flutterwave. It uses a unique merchant reference for reconciliation. It does not release a reservation on an ambiguous network response; those transfers remain `PENDING_REVIEW` until reconciled. The signed Flutterwave `transfer.completed` webhook triggers a server-side GET verification. Successful transfers remain debited; failed transfers are refunded to the original wallet with an idempotent ledger credit.
+
+The current implementation uses Flutterwave v3 transfer endpoints. Configure and test transfer permissions and available merchant balance in Flutterwave Sandbox before exercising payouts. Do not enable live payouts until reconciliation, webhook delivery, reversals and support procedures have been tested.
