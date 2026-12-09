@@ -120,8 +120,8 @@ public class AllocationPayoutDispatcher {
             return;
         }
 
-        WalletAccountEntity available = wallets.findByUserIdAndName(run.getUserId(), "Pending payouts").orElse(null);
-        if (available == null) {
+        WalletAccountEntity payoutHold = wallets.findByUserIdAndName(run.getUserId(), "Pending payouts").orElse(null);
+        if (payoutHold == null) {
             entry.markPendingTransfer();
             entries.save(entry);
             return;
@@ -132,7 +132,7 @@ public class AllocationPayoutDispatcher {
             if (narration.length() > 180) narration = narration.substring(0, 180);
             TransferResponse transfer = transfers.create(user.getEmail(),
                     "allocation-payout:" + entry.getId(),
-                    new CreateTransferRequest(beneficiaryId, available.getId(),
+                    new CreateTransferRequest(beneficiaryId, payoutHold.getId(),
                             entry.getAmountMinor(), narration));
             String status = switch (transfer.status()) {
                 case "SUCCESSFUL" -> "TRANSFER_SUCCESSFUL";
