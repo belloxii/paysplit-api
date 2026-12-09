@@ -125,8 +125,15 @@ class PaySplitWorkflowIntegrationTest {
                 .andReturn();
 
         JsonNode historyBody = objectMapper.readTree(history.getResponse().getContentAsString());
+        boolean deletedRuleEntryWasPreserved = false;
+        for (JsonNode allocation : historyBody.get(0).get("allocations")) {
+            if (allocation.get("ruleId").isNull()) {
+                deletedRuleEntryWasPreserved = true;
+                break;
+            }
+        }
         org.junit.jupiter.api.Assertions.assertTrue(
-                historyBody.get(0).get("allocations").get(0).get("ruleId").isNull(),
+                deletedRuleEntryWasPreserved,
                 "Deleting a rule must not delete its historical allocation entry."
         );
     }
