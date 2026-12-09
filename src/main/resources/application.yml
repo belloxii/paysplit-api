@@ -33,3 +33,9 @@ app:
   jwt:
     secret: ${JWT_SECRET:bXktcGF5c3BsaXQtZGV2LXNlY3JldC1rZXktbXVzdC1iZS1sb25nLWVub3VnaC0zMg==}
     expiration-ms: ${JWT_EXPIRATION_MS:3600000}
+
+  flutterwave:
+    base-url: ${FLW_BASE_URL:https://api.flutterwave.com/v3}
+    secret-key: ${FLW_SECRET_KEY:}
+    webhook-secret-hash: ${FLW_WEBHOOK_SECRET_HASH:}
+    redirect-url: ${FLW_REDIRECT_URL:}
