@@ -139,7 +139,7 @@ public class FlutterwavePaymentService {
     }
 
     private void verifyVirtualAccount(VirtualAccountEntity account, long transactionId) {
-        requireConfigured();
+        requireSecretConfigured();
         if (transactionId <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid Flutterwave transaction ID is required.");
         }
@@ -177,7 +177,7 @@ public class FlutterwavePaymentService {
     }
 
     private PaymentIntentResponse verify(PaymentIntentEntity intent, long transactionId) {
-        requireConfigured();
+        requireSecretConfigured();
         if (transactionId <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid Flutterwave transaction ID is required.");
         }
@@ -221,9 +221,17 @@ public class FlutterwavePaymentService {
     }
 
     private void requireConfigured() {
-        if (secretKey == null || secretKey.isBlank() || redirectUrl == null || redirectUrl.isBlank()) {
+        requireSecretConfigured();
+        if (redirectUrl == null || redirectUrl.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Flutterwave is not configured. Set the server-side test key and redirect URL.");
+        }
+    }
+
+    private void requireSecretConfigured() {
+        if (secretKey == null || secretKey.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Flutterwave server credentials are not configured.");
         }
     }
 
