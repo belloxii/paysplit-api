@@ -70,7 +70,7 @@ All private routes require a bearer token returned by registration or login. All
 | POST | `/api/v1/auth/login` | Authenticate and issue access token |
 | GET/POST/PUT/DELETE | `/api/v1/rules` and `/api/v1/rules/{id}` | Manage allocation rules |
 | POST | `/api/v1/allocations/preview` | Preview a split |
-| GET | `/api/v1/deposits` | List deposit records and allocation results |
+| GET | `/api/v1/deposits` | List deposit records and allocation results |\n| GET | `/api/v1/deposits/{id}` | Retrieve an owned deposit receipt |
 | POST | `/api/v1/deposits/simulate` | Record a clearly labelled simulation; requires `Idempotency-Key` |
 | POST | `/api/v1/payments/flutterwave/checkout` | Create hosted NGN checkout; requires `Idempotency-Key` |
 | GET | `/api/v1/payments/flutterwave/verify` | Verify checkout directly with Flutterwave |
