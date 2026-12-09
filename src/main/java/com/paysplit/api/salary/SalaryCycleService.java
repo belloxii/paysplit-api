@@ -60,6 +60,12 @@ public class SalaryCycleService {
         AppUser user = requireUser(email);
         String key = validateKey(idempotencyKey);
         var existing = cycles.findByUserIdAndIdempotencyKey(user.getId(), key);
+        if (existing.isPresent()) {
+            if (existing.get().getAmountMinor() != request.amountMinor())
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "This idempotency key was already used with a different salary-cycle amount.");
+            return SalaryCycleResponse.from(existing.get());
+        }
         SalaryScheduleEntity schedule = schedules.findByUserIdForUpdate(user.getId())
                 .filter(SalaryScheduleEntity::isActive)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
