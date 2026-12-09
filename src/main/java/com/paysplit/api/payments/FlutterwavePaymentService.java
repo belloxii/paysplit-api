@@ -199,6 +199,7 @@ public class FlutterwavePaymentService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Flutterwave transaction details do not match the expected payment.");
             }
+            intent.setProviderTransactionId(Long.toString(transactionId));
             if ("successful".equalsIgnoreCase(providerStatus)) {
                 intent.markSuccessful(Long.toString(transactionId));
                 AppUser user = users.findById(intent.getUserId())
