@@ -129,7 +129,8 @@ public class WalletService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The requested allocation exceeds the available wallet balance.");
         }
         var userRules = rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(user.getId());
-        if (userRules.stream().anyMatch(rule -> "BENEFICIARY".equalsIgnoreCase(rule.getDestinationType()))) {
+        if (userRules.stream().anyMatch(rule -> rule.isEnabled()
+                && "BENEFICIARY".equalsIgnoreCase(rule.getDestinationType()))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Manual splits cannot execute beneficiary payouts. Use a verified salary deposit for beneficiary rules.");
         }

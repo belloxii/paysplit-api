@@ -7,7 +7,9 @@ public record DepositAllocationResponse(
         String destinationName,
         long amountMinor,
         String currency,
-        String status
+        String status,
+        String destinationType,
+        String destinationReference
 ) {
     static DepositAllocationResponse from(AllocationEntryEntity entry) {
         return new DepositAllocationResponse(
@@ -15,7 +17,9 @@ public record DepositAllocationResponse(
                 entry.getDestinationName(),
                 entry.getAmountMinor(),
                 entry.getCurrency(),
-                entry.getStatus()
+                entry.getStatus(),
+                entry.getDestinationType(),
+                entry.getDestinationReference()
         );
     }
 }

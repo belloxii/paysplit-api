@@ -128,6 +128,7 @@ public class DepositService {
                         "currency", deposit.getCurrency(),
                         "totalAllocatedMinor", run.getTotalAllocatedMinor(),
                         "remainingMinor", run.getRemainingMinor(),
+                        "skippedRuleCount", preview.skippedRules().size(),
                         "source", deposit.getSource()
                 ));
 
@@ -205,7 +206,8 @@ public class DepositService {
         auditEvents.record(user.getId(), "DEPOSIT", deposit.getId(), "FLUTTERWAVE_DEPOSIT_VERIFIED",
                 Map.of("txRef", txRef, "amountMinor", amountMinor, "currency", "NGN",
                         "totalAllocatedMinor", run.getTotalAllocatedMinor(),
-                        "remainingMinor", run.getRemainingMinor()));
+                        "remainingMinor", run.getRemainingMinor(),
+                        "skippedRuleCount", preview.skippedRules().size()));
         return toResponse(deposit, run, plannedEntries);
     }
 
