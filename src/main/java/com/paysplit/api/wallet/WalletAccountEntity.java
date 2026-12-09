@@ -26,6 +26,11 @@ public class WalletAccountEntity {
         this.type = type; this.currency = "NGN"; this.balanceMinor = 0;
         this.createdAt = Instant.now(); this.updatedAt = this.createdAt;
     }
+    public void rename(String name) {
+        if (name == null || name.isBlank() || name.trim().length() > 100)
+            throw new IllegalArgumentException("Wallet name must contain 1 to 100 characters.");
+        this.name = name.trim(); this.updatedAt = Instant.now();
+    }
     public void credit(long amountMinor) {
         if (amountMinor <= 0) throw new IllegalArgumentException("Credit must be positive.");
         balanceMinor = Math.addExact(balanceMinor, amountMinor); updatedAt = Instant.now();
