@@ -1,7 +1,6 @@
 package com.paysplit.api.wallet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -15,9 +14,11 @@ import com.paysplit.api.deposits.AllocationRunEntity;
 import com.paysplit.api.deposits.DepositEntity;
 import com.paysplit.api.rules.AllocationRuleRepository;
 import com.paysplit.api.user.AppUserRepository;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 class WalletServiceTest {
     @Test
@@ -43,14 +44,17 @@ class WalletServiceTest {
         AllocationEntryEntity allocation = new AllocationEntryEntity(run.getId(), UUID.randomUUID(),
                 "Emergency savings", 3_000, "NGN", "PLANNED");
 
-        service.postVerifiedDeposit(userId, deposit, run, java.util.List.of(allocation));
+        service.postVerifiedDeposit(userId, deposit, run, List.of(allocation));
 
-        var available = accounts.save(new WalletAccountEntity(userId, "unused", "AVAILABLE"));
-        assertEquals(0, available.getBalanceMinor());
-        verify(accounts, times(2)).save(any(WalletAccountEntity.class));
+        ArgumentCaptor<WalletAccountEntity> accountCaptor = ArgumentCaptor.forClass(WalletAccountEntity.class);
+        verify(accounts, times(2)).save(accountCaptor.capture());
+        List<WalletAccountEntity> savedAccounts = accountCaptor.getAllValues();
+        assertEquals("Available", savedAccounts.get(0).getName());
+        assertEquals(7_000, savedAccounts.get(0).getBalanceMinor());
+        assertEquals("Savings · Emergency savings", savedAccounts.get(1).getName());
+        assertEquals(3_000, savedAccounts.get(1).getBalanceMinor());
         verify(ledger, times(3)).save(any(WalletLedgerEntryEntity.class));
         assertEquals("POSTED", run.getStatus());
         assertEquals("POSTED", allocation.getStatus());
-        assertTrue(run.getRemainingMinor() >= 0);
     }
 }
