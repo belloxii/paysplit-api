@@ -31,10 +31,10 @@ Spring Boot backend for PaySplit, an income-allocation application.
 2. Run the API:
 
    ```bash
-   ./mvnw spring-boot:run
+   mvn spring-boot:run
    ```
 
-   If the Maven wrapper has not yet been generated, use `mvn spring-boot:run`.
+   
 
 3. Check health:
 
