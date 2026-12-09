@@ -9,4 +9,5 @@ public interface VirtualAccountRepository extends JpaRepository<VirtualAccountEn
     Optional<VirtualAccountEntity> findByUserIdAndIdempotencyKey(UUID userId, String idempotencyKey);
     Optional<VirtualAccountEntity> findByTxRef(String txRef);
     List<VirtualAccountEntity> findAllByUserIdOrderByCreatedAtDesc(UUID userId);
+    long countByUserId(UUID userId);
 }
