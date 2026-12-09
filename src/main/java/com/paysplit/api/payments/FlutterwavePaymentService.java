@@ -23,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class FlutterwavePaymentService {
     private final AppUserRepository users;
     private final PaymentIntentRepository intents;
+    private final VirtualAccountRepository virtualAccounts;
     private final DepositService deposits;
     private final RestClient client;
     private final String secretKey;
@@ -31,6 +32,7 @@ public class FlutterwavePaymentService {
     public FlutterwavePaymentService(
             AppUserRepository users,
             PaymentIntentRepository intents,
+            VirtualAccountRepository virtualAccounts,
             DepositService deposits,
             RestClient.Builder builder,
             @Value("${app.flutterwave.base-url:https://api.flutterwave.com/v3}") String baseUrl,
@@ -38,6 +40,7 @@ public class FlutterwavePaymentService {
             @Value("${app.flutterwave.redirect-url:}") String redirectUrl) {
         this.users = users;
         this.intents = intents;
+        this.virtualAccounts = virtualAccounts;
         this.deposits = deposits;
         this.client = builder.baseUrl(baseUrl).build();
         this.secretKey = secretKey;
@@ -111,10 +114,55 @@ public class FlutterwavePaymentService {
     }
 
     @Transactional
-    public PaymentIntentResponse verifyWebhook(String txRef, long transactionId) {
-        PaymentIntentEntity intent = intents.findByTxRef(txRef)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment reference not found."));
-        return verify(intent, transactionId);
+    public void verifyWebhook(String txRef, long transactionId) {
+        var intent = intents.findByTxRef(txRef);
+        if (intent.isPresent()) {
+            verify(intent.get(), transactionId);
+            return;
+        }
+        var account = virtualAccounts.findByTxRef(txRef);
+        if (account.isPresent()) {
+            verifyVirtualAccount(account.get(), transactionId);
+        }
+        // Ignore unrelated Flutterwave events; this endpoint may receive other account events.
+    }
+
+    private void verifyVirtualAccount(VirtualAccountEntity account, long transactionId) {
+        requireConfigured();
+        if (transactionId <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid Flutterwave transaction ID is required.");
+        }
+        if ("PAID".equals(account.getStatus())) return;
+        try {
+            JsonNode response = client.get().uri("/transactions/{id}/verify", transactionId)
+                    .header("Authorization", "Bearer " + secretKey)
+                    .retrieve().body(JsonNode.class);
+            JsonNode data = response == null ? null : response.path("data");
+            if (data == null || data.isMissingNode()) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Flutterwave returned an invalid verification response.");
+            }
+            String providerRef = data.path("tx_ref").asText();
+            String currency = data.path("currency").asText();
+            String providerStatus = data.path("status").asText();
+            BigDecimal amount = data.path("amount").decimalValue();
+            BigDecimal expected = BigDecimal.valueOf(account.getAmountMinor(), 2);
+            if (!account.getTxRef().equals(providerRef) || !"NGN".equalsIgnoreCase(currency)
+                    || amount.compareTo(expected) != 0) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Flutterwave virtual-account payment does not match the expected amount and reference.");
+            }
+            if ("successful".equalsIgnoreCase(providerStatus)) {
+                account.markPaid();
+                AppUser user = users.findById(account.getUserId())
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+                deposits.recordFlutterwaveDeposit(user.getEmail(), account.getTxRef(), account.getAmountMinor());
+            } else if ("failed".equalsIgnoreCase(providerStatus) || "cancelled".equalsIgnoreCase(providerStatus)) {
+                account.markFailed();
+            }
+        } catch (RestClientException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Unable to verify the Flutterwave virtual-account payment.", exception);
+        }
     }
 
     private PaymentIntentResponse verify(PaymentIntentEntity intent, long transactionId) {
