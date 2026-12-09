@@ -26,18 +26,20 @@ public class AllocationCalculator {
         }
 
         Set<String> seenIds = new HashSet<>();
+        for (AllocationRuleInput rule : rules) {
+            validateRule(rule, seenIds);
+        }
+
         List<AllocationRuleInput> orderedRules = rules.stream()
                 .filter(AllocationRuleInput::enabled)
                 .sorted(Comparator.comparingInt(AllocationRuleInput::priority)
-                        .thenComparing(AllocationRuleInput::id,
-                                Comparator.nullsFirst(Comparator.naturalOrder())))
+                        .thenComparing(AllocationRuleInput::id))
                 .toList();
 
         List<AllocationLine> lines = new ArrayList<>();
         long totalAllocated = 0L;
 
         for (AllocationRuleInput rule : orderedRules) {
-            validateRule(rule, seenIds);
             long amount = calculateAmount(depositAmountMinor, rule);
             if (amount == 0L) {
                 continue;
