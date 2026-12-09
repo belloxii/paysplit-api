@@ -103,7 +103,7 @@ public class AdminService {
             long successfulDeposits, long verifiedSalaryTotalMinor,
             long pendingTransfers, long failedTransfers) {}
     public record UserSummary(UUID id, String fullName, String email, Instant createdAt,
-            String kycStatus, boolean collectionAccountProvisioned) {}
+            String kycStatus, boolean temporaryFundingAccountRecordExists) {}
     public record UserPage(List<UserSummary> content, int page, int size,
             long totalElements, int totalPages) {}
     public record DepositSummary(UUID id, long amountMinor, String currency, String source,
