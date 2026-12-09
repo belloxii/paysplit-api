@@ -9,4 +9,5 @@ public interface TransferRepository extends JpaRepository<TransferEntity, UUID> 
     Optional<TransferEntity> findByUserIdAndIdempotencyKey(UUID userId, String idempotencyKey);
     Optional<TransferEntity> findByReference(String reference);
     List<TransferEntity> findAllByUserIdOrderByCreatedAtDesc(UUID userId);
+    long countByStatus(String status);
 }
