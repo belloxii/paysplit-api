@@ -39,6 +39,7 @@ public class VirtualAccountEntity {
         this.createdAt = Instant.now(); this.updatedAt = this.createdAt;
     }
     public void markPaid() { this.status = "PAID"; }
+    public void markFailed() { if (!"PAID".equals(status)) this.status = "FAILED"; }
     @PreUpdate void onUpdate() { updatedAt = Instant.now(); }
     public UUID getId() { return id; }
     public UUID getUserId() { return userId; }
