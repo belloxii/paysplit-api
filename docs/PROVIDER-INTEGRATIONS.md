@@ -88,3 +88,13 @@ The backend exposes:
 The payout service reserves wallet funds before calling Flutterwave. It uses a unique merchant reference for reconciliation. It does not release a reservation on an ambiguous network response; those transfers remain `PENDING_REVIEW` until reconciled. The signed Flutterwave `transfer.completed` webhook triggers a server-side GET verification. Successful transfers remain debited; failed transfers are refunded to the original wallet with an idempotent ledger credit.
 
 The current implementation uses Flutterwave v3 transfer endpoints. Configure and test transfer permissions and available merchant balance in Flutterwave Sandbox before exercising payouts. Do not enable live payouts until reconciliation, webhook delivery, reversals and support procedures have been tested.
+
+## Manual allocation and statements
+
+Automatic allocation is posted when a Flutterwave collection is verified. The user can also call `POST /api/v1/wallets/allocations` with an amount and `Idempotency-Key` to execute the same enabled rules against existing Available wallet funds. Only allocated amounts are moved to savings buckets; any remainder stays in Available.
+
+`GET /api/v1/wallets/statement?from=YYYY-MM-DD&to=YYYY-MM-DD` returns a date-bounded CSV of the authenticated user's wallet ledger entries. The range is limited to 366 days.
+
+## In-app notifications
+
+`GET /api/v1/notifications` lists the signed-in user's notifications and `POST /api/v1/notifications/{id}/read` marks an owned notification as read. Verified deposits, KYC status changes and payout transfer outcomes create in-app notifications. Email and SMS delivery are not connected.
