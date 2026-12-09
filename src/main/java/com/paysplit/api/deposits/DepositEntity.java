@@ -1,74 +1,34 @@
 package com.paysplit.api.deposits;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
 @Table(name = "deposit")
 public class DepositEntity {
-
-    @Id
-    private UUID id;
-
-    @Column(name = "user_id", nullable = false)
-    private UUID userId;
-
-    @Column(name = "amount_minor", nullable = false)
-    private long amountMinor;
-
-    @Column(nullable = false, length = 3)
-    private String currency;
-
-    @Column(nullable = false, length = 40)
-    private String source;
-
-    @Column(name = "external_reference", length = 160)
-    private String externalReference;
-
-    @Column(name = "idempotency_key", nullable = false, length = 160)
-    private String idempotencyKey;
-
-    @Column(name = "payload_fingerprint", nullable = false, length = 128)
-    private String payloadFingerprint;
-
-    @Column(nullable = false, length = 30)
-    private String status;
-
-    @Column(name = "received_at", nullable = false)
-    private Instant receivedAt;
-
-    protected DepositEntity() {
+    @Id private UUID id;
+    @Column(name="user_id", nullable=false) private UUID userId;
+    @Column(name="amount_minor", nullable=false) private long amountMinor;
+    @Column(nullable=false, length=3) private String currency;
+    @Column(nullable=false, length=40) private String source;
+    @Column(name="external_reference", length=160) private String externalReference;
+    @Column(name="idempotency_key", nullable=false, length=160) private String idempotencyKey;
+    @Column(name="payload_fingerprint", nullable=false, length=128) private String payloadFingerprint;
+    @Column(nullable=false, length=30) private String status;
+    @Column(name="received_at", nullable=false) private Instant receivedAt;
+    protected DepositEntity() {}
+    public DepositEntity(UUID userId, long amountMinor, String currency, String idempotencyKey, String payloadFingerprint) {
+        this.id=UUID.randomUUID(); this.userId=userId; this.amountMinor=amountMinor; this.currency=currency;
+        this.source="SIMULATED"; this.idempotencyKey=idempotencyKey; this.payloadFingerprint=payloadFingerprint;
+        this.status="SIMULATED"; this.receivedAt=Instant.now();
     }
-
-    public DepositEntity(
-            UUID userId,
-            long amountMinor,
-            String currency,
-            String idempotencyKey,
-            String payloadFingerprint) {
-        this.id = UUID.randomUUID();
-        this.userId = userId;
-        this.amountMinor = amountMinor;
-        this.currency = currency;
-        this.source = "SIMULATED";
-        this.idempotencyKey = idempotencyKey;
-        this.payloadFingerprint = payloadFingerprint;
-        this.status = "SIMULATED";
-        this.receivedAt = Instant.now();
+    public void markVerified(String reference) {
+        this.source="FLUTTERWAVE"; this.externalReference=reference; this.status="SUCCESSFUL";
     }
-
-    public UUID getId() { return id; }
-    public UUID getUserId() { return userId; }
-    public long getAmountMinor() { return amountMinor; }
-    public String getCurrency() { return currency; }
-    public String getSource() { return source; }
-    public String getExternalReference() { return externalReference; }
-    public String getIdempotencyKey() { return idempotencyKey; }
-    public String getPayloadFingerprint() { return payloadFingerprint; }
-    public String getStatus() { return status; }
-    public Instant getReceivedAt() { return receivedAt; }
+    public UUID getId(){return id;} public UUID getUserId(){return userId;}
+    public long getAmountMinor(){return amountMinor;} public String getCurrency(){return currency;}
+    public String getSource(){return source;} public String getExternalReference(){return externalReference;}
+    public String getIdempotencyKey(){return idempotencyKey;} public String getPayloadFingerprint(){return payloadFingerprint;}
+    public String getStatus(){return status;} public Instant getReceivedAt(){return receivedAt;}
 }
