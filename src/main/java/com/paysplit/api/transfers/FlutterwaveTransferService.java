@@ -92,7 +92,7 @@ public class FlutterwaveTransferService {
             return TransferResponse.from(prior);
         }
 
-        String reference = "PST-" + UUID.randomUUID();
+        String reference = "PST-" + UUID.nameUUIDFromBytes((user.getId() + ":" + key).getBytes(StandardCharsets.UTF_8));
         TransferEntity transfer = transfers.save(new TransferEntity(user.getId(),
                 beneficiary.getId(), request.walletAccountId(), request.amountMinor(),
                 reference, key, fingerprint, request.narration().trim()));
@@ -117,9 +117,20 @@ public class FlutterwaveTransferService {
             String providerStatus = data == null ? "" : data.path("status").asText("");
             String providerId = data == null ? "" : data.path("id").asText("");
             String responseStatus = response == null ? "" : response.path("status").asText("");
+            String providerMessage = response == null ? "" : response.path("message").asText("");
+            String normalizedMessage = providerMessage.toLowerCase(java.util.Locale.ROOT);
+            boolean duplicateReference = normalizedMessage.contains("duplicate")
+                    || normalizedMessage.contains("already exists")
+                    || normalizedMessage.contains("reference has been used");
             if ("failed".equalsIgnoreCase(responseStatus) || "FAILED".equalsIgnoreCase(providerStatus)) {
-                transfer.markFailed(providerId);
-                wallets.refundTransfer(user.getId(), request.walletAccountId(), transfer.getId(), request.amountMinor());
+                if (duplicateReference) {
+                    // A retry may be observing an earlier provider acceptance after a local timeout.
+                    // Keep the reservation and reconcile; never refund a possibly-paid transfer.
+                    transfer.markPendingReview();
+                } else {
+                    transfer.markFailed(providerId);
+                    wallets.refundTransfer(user.getId(), request.walletAccountId(), transfer.getId(), request.amountMinor());
+                }
             } else if ("success".equalsIgnoreCase(responseStatus) && !providerId.isBlank()) {
                 transfer.markPending(providerId);
             } else {
