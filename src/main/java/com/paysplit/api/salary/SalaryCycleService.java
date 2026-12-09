@@ -60,7 +60,6 @@ public class SalaryCycleService {
         AppUser user = requireUser(email);
         String key = validateKey(idempotencyKey);
         var existing = cycles.findByUserIdAndIdempotencyKey(user.getId(), key);
-        if (existing.isPresent()) return SalaryCycleResponse.from(existing.get());
         SalaryScheduleEntity schedule = schedules.findByUserIdForUpdate(user.getId())
                 .filter(SalaryScheduleEntity::isActive)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
