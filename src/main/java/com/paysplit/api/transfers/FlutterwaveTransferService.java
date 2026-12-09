@@ -162,7 +162,11 @@ public class FlutterwaveTransferService {
         var found = transfers.findByReference(reference);
         if (found.isEmpty()) return;
         TransferEntity transfer = found.get();
-        if ("SUCCESSFUL".equals(transfer.getStatus()) || "FAILED".equals(transfer.getStatus())) return;
+        if ("SUCCESSFUL".equals(transfer.getStatus()) || "FAILED".equals(transfer.getStatus())) {
+            updateAllocationEntry(transfer,
+                    "SUCCESSFUL".equals(transfer.getStatus()) ? "TRANSFER_SUCCESSFUL" : "TRANSFER_FAILED");
+            return;
+        }
         requireConfigured();
         try {
             JsonNode response = client.get().uri("/transfers/{id}", transferId)
