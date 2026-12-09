@@ -69,6 +69,17 @@ public class PaymentService {
     }
 
     @Transactional
+    public PaymentVerificationResponse verifyAndFulfilForUser(String email, String txRef, String transactionId) {
+        AppUser user=users.findByEmailIgnoreCase(email)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        PaymentEntity payment=payments.findByTxRef(txRef)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment reference not found."));
+        if (!payment.getUserId().equals(user.getId()))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment reference not found.");
+        return verifyAndFulfil(txRef, transactionId);
+    }
+
+    @Transactional
     public PaymentVerificationResponse verifyAndFulfil(String txRef, String transactionId) {
         requireConfigured();
         if (txRef == null || txRef.isBlank() || transactionId == null || !transactionId.matches("[0-9]{1,30}"))
@@ -112,6 +123,7 @@ public class PaymentService {
         return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), supplied.getBytes(StandardCharsets.UTF_8));
     }
 
+    @Transactional
     public PaymentVerificationResponse processWebhook(JsonNode body) {
         JsonNode data=body.path("data");
         String txRef=data.path("tx_ref").asText(null);
