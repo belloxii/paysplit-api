@@ -1,8 +1,14 @@
 package com.paysplit.api.admin;
 
 import com.paysplit.api.audit.AuditEventService;
+import com.paysplit.api.deposits.DepositEntity;
 import com.paysplit.api.deposits.DepositRepository;
+import com.paysplit.api.deposits.DepositService;
 import com.paysplit.api.kyc.KycSessionRepository;
+import com.paysplit.api.payments.FlutterwavePaymentService;
+import com.paysplit.api.payments.PaymentIntentEntity;
+import com.paysplit.api.payments.PaymentIntentRepository;
+import com.paysplit.api.payments.PaymentIntentResponse;
 import com.paysplit.api.payments.VirtualAccountRepository;
 import com.paysplit.api.transfers.TransferRepository;
 import com.paysplit.api.user.AppUser;
@@ -29,11 +35,14 @@ public class AdminService {
     private final VirtualAccountRepository virtualAccounts;
     private final WalletAccountRepository wallets;
     private final AuditEventService audit;
+    private final PaymentIntentRepository paymentIntents;
+    private final FlutterwavePaymentService flutterwave;
 
     public AdminService(AppUserRepository users, KycSessionRepository kyc,
             DepositRepository deposits, TransferRepository transfers,
             VirtualAccountRepository virtualAccounts, WalletAccountRepository wallets,
-            AuditEventService audit) {
+            AuditEventService audit, PaymentIntentRepository paymentIntents,
+            FlutterwavePaymentService flutterwave) {
         this.users = users;
         this.kyc = kyc;
         this.deposits = deposits;
@@ -41,6 +50,8 @@ public class AdminService {
         this.virtualAccounts = virtualAccounts;
         this.wallets = wallets;
         this.audit = audit;
+        this.paymentIntents = paymentIntents;
+        this.flutterwave = flutterwave;
     }
 
     @Transactional(readOnly = true)
@@ -56,10 +67,7 @@ public class AdminService {
 
     @Transactional(readOnly = true)
     public UserPage users(String query, int page, int size) {
-        if (page < 0 || size < 1 || size > 100) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Page must be zero or greater and size must be between 1 and 100.");
-        }
+        validatePage(page, size);
         PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
         String term = query == null ? "" : query.trim();
         Page<AppUser> result = term.isBlank()
@@ -72,8 +80,7 @@ public class AdminService {
 
     @Transactional
     public UserDetail userDetail(String adminEmail, UUID userId) {
-        AppUser adminUser = users.findByEmailIgnoreCase(adminEmail)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        AppUser adminUser = requireAdmin(adminEmail);
         AppUser user = users.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found."));
         audit.record(adminUser.getId(), "USER", userId, "ADMIN_USER_VIEWED",
@@ -92,11 +99,92 @@ public class AdminService {
         return new UserDetail(summary(user), recentDeposits, recentTransfers, walletSummaries);
     }
 
+    @Transactional(readOnly = true)
+    public PaymentIntentPage paymentOperations(String adminEmail, String status, int page, int size) {
+        requireAdmin(adminEmail);
+        validatePage(page, size);
+        PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        Page<PaymentIntentEntity> result = status == null || status.isBlank()
+                ? paymentIntents.findAllByOrderByCreatedAtDesc(pageable)
+                : paymentIntents.findAllByStatusIgnoreCaseOrderByCreatedAtDesc(status.trim(), pageable);
+        List<PaymentOperation> content = result.getContent().stream().map(this::paymentOperation).toList();
+        return new PaymentIntentPage(content, result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages());
+    }
+
+    @Transactional(readOnly = true)
+    public ReconciliationOverview reconciliationOverview(String adminEmail) {
+        requireAdmin(adminEmail);
+        long successful = paymentIntents.countByStatus("SUCCESSFUL");
+        long depositsCount = deposits.countBySourceAndStatus("FLUTTERWAVE", "SUCCESSFUL");
+        long missingDeposit = paymentIntents.findAll().stream()
+                .filter(i -> "SUCCESSFUL".equalsIgnoreCase(i.getStatus()))
+                .filter(i -> deposits.findBySourceAndExternalReference("FLUTTERWAVE", i.getTxRef()).isEmpty())
+                .count();
+        return new ReconciliationOverview(paymentIntents.count(), successful, depositsCount,
+                missingDeposit, paymentIntents.countByStatus("INITIATED"),
+                paymentIntents.countByStatus("FAILED"));
+    }
+
+    @Transactional
+    public PaymentOperation reconcilePayment(String adminEmail, UUID intentId) {
+        AppUser adminUser = requireAdmin(adminEmail);
+        PaymentIntentEntity intent = paymentIntents.findById(intentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment intent not found."));
+        PaymentIntentResponse verified = flutterwave.reconcileForAdmin(intentId);
+        DepositEntity deposit = deposits.findBySourceAndExternalReference("FLUTTERWAVE", intent.getTxRef()).orElse(null);
+        audit.record(adminUser.getId(), "PAYMENT_INTENT", intentId, "ADMIN_PAYMENT_RECONCILED",
+                Map.of("txRef", intent.getTxRef(), "providerTransactionId",
+                        intent.getProviderTransactionId() == null ? "" : intent.getProviderTransactionId(),
+                        "verifiedStatus", verified.status(),
+                        "depositLinked", deposit != null));
+        PaymentIntentEntity refreshed = paymentIntents.findById(intentId).orElseThrow();
+        return paymentOperation(refreshed);
+    }
+
+    private PaymentOperation paymentOperation(PaymentIntentEntity intent) {
+        DepositEntity deposit = deposits.findBySourceAndExternalReference("FLUTTERWAVE", intent.getTxRef()).orElse(null);
+        String reconciliationStatus;
+        if (deposit != null && "SUCCESSFUL".equalsIgnoreCase(intent.getStatus())
+                && deposit.getAmountMinor() == intent.getAmountMinor()
+                && deposit.getCurrency().equalsIgnoreCase(intent.getCurrency())
+                && "SUCCESSFUL".equalsIgnoreCase(deposit.getStatus())) {
+            reconciliationStatus = "MATCHED";
+        } else if ("SUCCESSFUL".equalsIgnoreCase(intent.getStatus()) && deposit == null) {
+            reconciliationStatus = "MISSING_DEPOSIT";
+        } else if (deposit != null && !"SUCCESSFUL".equalsIgnoreCase(intent.getStatus())) {
+            reconciliationStatus = "DEPOSIT_WITHOUT_SUCCESSFUL_INTENT";
+        } else if (deposit != null) {
+            reconciliationStatus = "AMOUNT_OR_STATUS_MISMATCH";
+        } else {
+            reconciliationStatus = "AWAITING_PROVIDER_CONFIRMATION";
+        }
+        return new PaymentOperation(intent.getId(), intent.getUserId(), intent.getTxRef(),
+                intent.getAmountMinor(), intent.getCurrency(), intent.getStatus(),
+                intent.getProviderTransactionId(), intent.getCheckoutUrl(),
+                intent.getCreatedAt(), intent.getUpdatedAt(), reconciliationStatus,
+                deposit == null ? null : deposit.getId(),
+                deposit == null ? null : deposit.getAmountMinor(),
+                deposit == null ? null : deposit.getStatus());
+    }
+
     private UserSummary summary(AppUser user) {
         String status = kyc.findFirstByUserIdOrderByCreatedAtDesc(user.getId())
                 .map(session -> session.getStatus()).orElse("NOT_STARTED");
         return new UserSummary(user.getId(), user.getFullName(), user.getEmail(),
                 user.getCreatedAt(), status, virtualAccounts.countByUserId(user.getId()) > 0);
+    }
+
+    private AppUser requireAdmin(String email) {
+        return users.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+    }
+
+    private void validatePage(int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Page must be zero or greater and size must be between 1 and 100.");
+        }
     }
 
     public record Overview(long totalUsers, long approvedUsers, long unverifiedUsers,
@@ -113,4 +201,13 @@ public class AdminService {
     public record WalletSummary(UUID id, String name, String type, String currency, long balanceMinor) {}
     public record UserDetail(UserSummary user, List<DepositSummary> recentDeposits,
             List<TransferSummary> recentTransfers, List<WalletSummary> wallets) {}
+    public record PaymentOperation(UUID id, UUID userId, String txRef, long amountMinor,
+            String currency, String status, String providerTransactionId, String checkoutUrl,
+            Instant createdAt, Instant updatedAt, String reconciliationStatus,
+            UUID linkedDepositId, Long linkedDepositAmountMinor, String linkedDepositStatus) {}
+    public record PaymentIntentPage(List<PaymentOperation> content, int page, int size,
+            long totalElements, int totalPages) {}
+    public record ReconciliationOverview(long totalPaymentIntents, long successfulIntents,
+            long successfulFlutterwaveDeposits, long successfulIntentsMissingDeposit,
+            long initiatedIntents, long failedIntents) {}
 }
