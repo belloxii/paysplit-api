@@ -10,7 +10,7 @@ Phase 5 adds a restricted operational view required by the PaySplit PRD. It give
 - Admin-only API routes protected by Spring Security role checks; ordinary users receive HTTP 403.
 - Platform overview counts for users, approved/unverified KYC, successful verified Flutterwave deposits and pending/failed payouts.
 - Searchable, paginated user directory.
-- User inspection with latest KYC status, collection-account provisioning flag, recent deposit records, recent transfer records and wallet balances.
+- User inspection with latest KYC status, temporary funding-account record flag, recent deposit records, recent transfer records and wallet balances.
 - Admin user-inspection access is written to the existing audit log.
 - A responsive admin page in the web app. It uses live API data and displays clear loading, empty and error states.
 - No simulated deposit, client callback or unverified provider event is treated as confirmed salary income.
