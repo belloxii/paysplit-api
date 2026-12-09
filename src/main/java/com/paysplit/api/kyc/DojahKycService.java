@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.paysplit.api.audit.AuditEventService;
 import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
+import com.paysplit.api.notifications.NotificationService;
 import java.util.Iterator;
 import java.util.Set;
 import java.util.UUID;
@@ -19,16 +20,18 @@ public class DojahKycService {
     private final AppUserRepository users;
     private final KycSessionRepository sessions;
     private final AuditEventService auditEvents;
+    private final NotificationService notifications;
     private final String widgetId;
     private final String appId;
     private final String publicKey;
 
     public DojahKycService(AppUserRepository users, KycSessionRepository sessions,
             AuditEventService auditEvents,
+            NotificationService notifications,
             @Value("${app.dojah.widget-id:}") String widgetId,
             @Value("${app.dojah.app-id:}") String appId,
             @Value("${app.dojah.public-key:}") String publicKey) {
-        this.users = users; this.sessions = sessions; this.auditEvents = auditEvents;
+        this.users = users; this.sessions = sessions; this.auditEvents = auditEvents; this.notifications = notifications;
         this.widgetId = widgetId; this.appId = appId; this.publicKey = publicKey;
     }
 
@@ -76,6 +79,8 @@ public class DojahKycService {
         }
         if (!isTerminal(session.getStatus()) || session.getStatus().equals(nextStatus)) {
             session.updateStatus(nextStatus);
+            notifications.create(session.getUserId(), "KYC", "Identity verification update",
+                    "Your Dojah verification status is now " + nextStatus.replace("_", " ").toLowerCase() + ".");
             auditEvents.record(session.getUserId(), "KYC", session.getId(), "KYC_STATUS_UPDATED",
                     java.util.Map.of("provider", "DOJAH", "status", nextStatus));
         }
