@@ -47,3 +47,6 @@ app:
     app-id: ${DOJAH_APP_ID:}
     public-key: ${DOJAH_PUBLIC_KEY:}
     webhook-secret: ${DOJAH_WEBHOOK_SECRET:}
+  salary:
+    reminder-interval-ms: ${APP_SALARY_REMINDER_INTERVAL_MS:3600000}
+    reminder-initial-delay-ms: ${APP_SALARY_REMINDER_INITIAL_DELAY_MS:30000}
