@@ -1,0 +1,114 @@
+package com.paysplit.api.kyc;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.paysplit.api.audit.AuditEventService;
+import com.paysplit.api.user.AppUser;
+import com.paysplit.api.user.AppUserRepository;
+import java.util.Iterator;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class DojahKycService {
+    private static final Set<String> ACTIVE_STATUSES = Set.of("IN_PROGRESS", "PENDING");
+    private final AppUserRepository users;
+    private final KycSessionRepository sessions;
+    private final AuditEventService auditEvents;
+    private final String widgetId;
+    private final String appId;
+    private final String publicKey;
+
+    public DojahKycService(AppUserRepository users, KycSessionRepository sessions,
+            AuditEventService auditEvents,
+            @Value("${app.dojah.widget-id:}") String widgetId,
+            @Value("${app.dojah.app-id:}") String appId,
+            @Value("${app.dojah.public-key:}") String publicKey) {
+        this.users = users; this.sessions = sessions; this.auditEvents = auditEvents;
+        this.widgetId = widgetId; this.appId = appId; this.publicKey = publicKey;
+    }
+
+    @Transactional
+    public KycSessionResponse startOrResume(String email) {
+        requireConfigured();
+        AppUser user = requireUser(email);
+        KycSessionEntity session = sessions
+                .findFirstByUserIdAndStatusInOrderByCreatedAtDesc(user.getId(), ACTIVE_STATUSES)
+                .orElseGet(() -> {
+                    String reference = "PSKYC-" + UUID.randomUUID();
+                    KycSessionEntity created = sessions.save(new KycSessionEntity(user.getId(), reference));
+                    auditEvents.record(user.getId(), "KYC", created.getId(), "KYC_SESSION_STARTED",
+                            java.util.Map.of("provider", "DOJAH", "referenceId", reference));
+                    return created;
+                });
+        return KycSessionResponse.from(session, widgetId, appId, publicKey);
+    }
+
+    @Transactional(readOnly = true)
+    public KycSessionResponse current(String email) {
+        AppUser user = requireUser(email);
+        KycSessionEntity session = sessions.findFirstByUserIdOrderByCreatedAtDesc(user.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No KYC session found."));
+        return KycSessionResponse.from(session, widgetId, appId, publicKey);
+    }
+
+    @Transactional
+    public void processWebhook(JsonNode payload) {
+        String referenceId = payload.path("reference_id").asText("");
+        String providerStatus = payload.path("verification_status").asText("");
+        if (referenceId.isBlank() || providerStatus.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dojah webhook is missing its reference or status.");
+        }
+        KycSessionEntity session = sessions.findByReferenceId(referenceId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "KYC reference was not found."));
+        String nextStatus;
+        switch (providerStatus.toLowerCase()) {
+            case "ongoing" -> nextStatus = "IN_PROGRESS";
+            case "pending" -> nextStatus = "PENDING";
+            case "failed" -> nextStatus = "FAILED";
+            case "abandoned" -> nextStatus = "ABANDONED";
+            case "completed" -> nextStatus = passesAllChecks(payload) ? "APPROVED" : "NEEDS_REVIEW";
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported Dojah verification status.");
+        }
+        if (!isTerminal(session.getStatus()) || session.getStatus().equals(nextStatus)) {
+            session.updateStatus(nextStatus);
+            auditEvents.record(session.getUserId(), "KYC", session.getId(), "KYC_STATUS_UPDATED",
+                    java.util.Map.of("provider", "DOJAH", "status", nextStatus));
+        }
+    }
+
+    private boolean passesAllChecks(JsonNode payload) {
+        if (!payload.path("status").asBoolean(false)) return false;
+        JsonNode aml = payload.path("aml");
+        if (!aml.isMissingNode() && aml.has("status") && !aml.path("status").asBoolean(false)) return false;
+        JsonNode data = payload.path("data");
+        if (data.isObject()) {
+            Iterator<JsonNode> checks = data.elements();
+            while (checks.hasNext()) {
+                JsonNode check = checks.next();
+                if (check.isObject() && check.has("status") && !check.path("status").asBoolean(false)) return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isTerminal(String status) {
+        return Set.of("APPROVED", "NEEDS_REVIEW", "FAILED", "ABANDONED").contains(status);
+    }
+
+    private AppUser requireUser(String email) {
+        return users.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+    }
+
+    private void requireConfigured() {
+        if (widgetId.isBlank() || appId.isBlank() || publicKey.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Dojah is not configured. Set the published widget ID, app ID and public key.");
+        }
+    }
+}
