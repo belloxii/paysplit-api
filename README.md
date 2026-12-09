@@ -70,7 +70,8 @@ All private routes require a bearer token returned by registration or login. All
 | POST | `/api/v1/auth/login` | Authenticate and issue access token |
 | GET/POST/PUT/DELETE | `/api/v1/rules` and `/api/v1/rules/{id}` | Manage allocation rules |
 | POST | `/api/v1/allocations/preview` | Preview a split |
-| GET | `/api/v1/deposits` | List deposit records and allocation results |\n| GET | `/api/v1/deposits/{id}` | Retrieve an owned deposit receipt |
+| GET | `/api/v1/deposits` | List deposit records and allocation results |
+| GET | `/api/v1/deposits/{id}` | Retrieve an owned deposit receipt |
 | POST | `/api/v1/deposits/simulate` | Record a clearly labelled simulation; requires `Idempotency-Key` |
 | POST | `/api/v1/payments/flutterwave/checkout` | Create hosted NGN checkout; requires `Idempotency-Key` |
 | GET | `/api/v1/payments/flutterwave/verify` | Verify checkout directly with Flutterwave |
@@ -82,6 +83,10 @@ All private routes require a bearer token returned by registration or login. All
 | POST | `/api/v1/beneficiaries/resolve` | Resolve bank account name |
 | GET/POST | `/api/v1/beneficiaries` | List or create KYC-approved beneficiaries |
 | GET | `/api/v1/wallets` | List Available and Savings wallet balances |
+| GET | `/api/v1/savings-wallets` | List the authenticated user's named savings wallets |
+| POST | `/api/v1/savings-wallets` | Create a named savings wallet |
+| PUT | `/api/v1/savings-wallets/{id}` | Update an owned savings wallet |
+| DELETE | `/api/v1/savings-wallets/{id}` | Archive an eligible savings wallet without deleting ledger history |
 | GET/POST | `/api/v1/transfers` | List or initiate wallet-backed bank transfers |
 | POST | `/api/v1/webhooks/flutterwave` | Signed Flutterwave collection/transfer webhook |
 | POST | `/api/v1/webhooks/dojah/kyc` | Signed Dojah KYC webhook |
@@ -94,7 +99,8 @@ All private routes require a bearer token returned by registration or login. All
 - Simulated deposits never credit wallets. Automatic allocations run when a verified deposit is posted; users can also execute a manual split from Available funds.
 - Beneficiaries can only be created after an APPROVED Dojah session. Account numbers are encrypted at rest with AES-256-GCM and are masked in API responses.
 - Transfers require approved KYC and sufficient wallet funds. Funds are reserved before the provider call. Flutterwave transfer webhooks are verified server-to-server; failed transfers are refunded idempotently. Ambiguous responses remain reserved for reconciliation.
-- In-app notifications are generated for verified deposits, KYC decisions and payout transfer outcomes. Email/SMS delivery is not connected.\n- KYC widget callbacks are not authoritative. The backend validates the signed raw-body webhook and checks the completed result and verification-step statuses.
+- In-app notifications are generated for verified deposits, KYC decisions and payout transfer outcomes. Email/SMS delivery is not connected.
+- KYC widget callbacks are not authoritative. The backend validates the signed raw-body webhook and checks the completed result and verification-step statuses.
 - Raw KYC webhook payloads are not persisted.
 
 ## Important sandbox limitations
@@ -116,3 +122,8 @@ Allocation rules can target an internal savings wallet or a saved bank beneficia
 Beneficiary payout entries are created only from server-verified Flutterwave deposits. Their amounts are moved from spendable Available funds into a separate Pending payouts wallet. This ring-fences the money so manual transfers cannot spend it while KYC or provider processing is pending. Payout dispatch is idempotent per allocation entry, uses a persisted pending state, retries stale processing entries, and links the resulting transfer to the allocation run. KYC-blocked entries remain in Pending payouts and are retried after the user's latest KYC session becomes approved. Verified failed payouts are refunded to Available. Ambiguous provider outcomes remain reserved and require provider reconciliation; they are never automatically refunded.
 
 The payout dispatcher runs every 15 seconds by default. Configure `APP_PAYOUT_DISPATCH_INTERVAL_MS` (Spring property `app.payout.dispatch-interval-ms`) to change the interval. Do not enable live transfers until Flutterwave sandbox callbacks, KYC webhooks, and reconciliation behaviour have been tested.
+
+
+## Phase 2 — managed savings wallets
+
+Savings wallets are user-owned destinations backed by the existing wallet account and ledger. Allocation rules must reference an active wallet ID; each wallet can have one rule. Archive is non-destructive and is blocked while a rule is linked or the balance is non-zero. See the frontend repository's [Phase 2 implementation notes](https://github.com/belloxii/paysplit/blob/phase-2/wallet-destinations/docs/PHASE-2.md).

@@ -183,7 +183,8 @@ public class DepositService {
         List<AllocationRuleInput> inputs = rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(user.getId())
                 .stream()
                 .map(rule -> new AllocationRuleInput(rule.getId().toString(), rule.getName(),
-                        rule.getType(), rule.getValue(), rule.getPriority(), rule.isEnabled()))
+                        rule.getType(), rule.getValue(), rule.getPriority(), rule.isEnabled(),
+                        rule.getDestinationType(), rule.getDestinationReference()))
                 .toList();
         AllocationPreview preview;
         try {

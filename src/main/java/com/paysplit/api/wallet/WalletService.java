@@ -64,9 +64,21 @@ public class WalletService {
                 pendingTransfers = true;
                 continue;
             }
-            String name = allocation.getDestinationName() == null ? "Savings" : allocation.getDestinationName().trim();
-            if (name.length() > 88) name = name.substring(0, 88);
-            WalletAccountEntity savings = account(userId, "Savings · " + name, "SAVINGS");
+            WalletAccountEntity savings;
+            if ("WALLET".equalsIgnoreCase(allocation.getDestinationType())) {
+                try {
+                    savings = accounts.findByIdAndUserId(UUID.fromString(allocation.getDestinationReference()), userId)
+                            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Savings wallet not found."));
+                } catch (IllegalArgumentException exception) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Savings wallet reference is invalid.", exception);
+                }
+                if (!"SAVINGS".equalsIgnoreCase(savings.getType()))
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The selected destination is not a savings wallet.");
+            } else {
+                String name = allocation.getDestinationName() == null ? "Savings" : allocation.getDestinationName().trim();
+                if (name.length() > 88) name = name.substring(0, 88);
+                savings = account(userId, "Savings · " + name, "SAVINGS");
+            }
             available.debit(allocation.getAmountMinor());
             savings.credit(allocation.getAmountMinor());
             ledger.save(new WalletLedgerEntryEntity(userId, available.getId(), "DEBIT",
@@ -179,7 +191,19 @@ public class WalletService {
             if (line.amountMinor() <= 0) continue;
             String destination = line.name() == null ? "Savings" : line.name().trim();
             if (destination.length() > 88) destination = destination.substring(0, 88);
-            WalletAccountEntity savings = account(user.getId(), "Savings · " + destination, "SAVINGS");
+            WalletAccountEntity savings;
+            if ("WALLET".equalsIgnoreCase(line.destinationType())) {
+                try {
+                    savings = accounts.findByIdAndUserId(UUID.fromString(line.destinationReference()), user.getId())
+                            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Savings wallet not found."));
+                } catch (IllegalArgumentException exception) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Savings wallet reference is invalid.", exception);
+                }
+                if (!"SAVINGS".equalsIgnoreCase(savings.getType()))
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The selected destination is not a savings wallet.");
+            } else {
+                savings = account(user.getId(), "Savings · " + destination, "SAVINGS");
+            }
             available.debit(line.amountMinor());
             savings.credit(line.amountMinor());
             ManualAllocationEntryEntity entry = manualEntries.save(new ManualAllocationEntryEntity(
