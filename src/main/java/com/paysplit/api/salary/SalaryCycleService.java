@@ -44,7 +44,8 @@ public class SalaryCycleService {
                 new SalaryScheduleEntity(userId, request.frequency(), request.nextPayDate(),
                         request.expectedAmountMinor(), request.active()));
         schedule.update(request.frequency(), request.nextPayDate(), request.expectedAmountMinor(), request.active());
-        return SalaryScheduleResponse.from(schedules.save(schedule), request.notes());
+        schedule.setNotes(request.notes());
+        return SalaryScheduleResponse.from(schedules.save(schedule), null);
     }
 
     @Transactional(readOnly = true)
