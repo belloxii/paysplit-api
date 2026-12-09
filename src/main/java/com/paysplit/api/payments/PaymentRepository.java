@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface PaymentRepository extends JpaRepository<PaymentEntity, UUID> {
+    Optional<PaymentEntity> findByTxRef(String txRef);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from PaymentEntity p where p.txRef = :txRef")
     Optional<PaymentEntity> findLockedByTxRef(@Param("txRef") String txRef);
