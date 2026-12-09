@@ -130,7 +130,7 @@ public class AllocationPayoutDispatcher {
         try {
             String narration = "PaySplit salary allocation: " + entry.getDestinationName();
             if (narration.length() > 180) narration = narration.substring(0, 180);
-            TransferResponse transfer = transfers.create(user.getEmail(),
+            TransferResponse transfer = transfers.createAllocationPayout(user.getEmail(),
                     "allocation-payout:" + entry.getId(),
                     new CreateTransferRequest(beneficiaryId, payoutHold.getId(),
                             entry.getAmountMinor(), narration));

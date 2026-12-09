@@ -57,6 +57,17 @@ public class FlutterwaveTransferService {
 
     @Transactional
     public TransferResponse create(String email, String idempotencyKey, CreateTransferRequest request) {
+        return createInternal(email, idempotencyKey, request, false);
+    }
+
+    @Transactional
+    public TransferResponse createAllocationPayout(String email, String idempotencyKey,
+            CreateTransferRequest request) {
+        return createInternal(email, idempotencyKey, request, true);
+    }
+
+    private TransferResponse createInternal(String email, String idempotencyKey,
+            CreateTransferRequest request, boolean allocationPayout) {
         requireConfigured();
         if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 160) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid Idempotency-Key is required.");
@@ -96,7 +107,7 @@ public class FlutterwaveTransferService {
         TransferEntity transfer = transfers.save(new TransferEntity(user.getId(),
                 beneficiary.getId(), request.walletAccountId(), request.amountMinor(),
                 reference, key, fingerprint, request.narration().trim()));
-        wallets.reserveTransfer(user.getId(), request.walletAccountId(), transfer.getId(), request.amountMinor(), key.startsWith("allocation-payout:"));
+        wallets.reserveTransfer(user.getId(), request.walletAccountId(), transfer.getId(), request.amountMinor(), allocationPayout);
 
         try {
             long providerBeneficiaryId = Long.parseLong(beneficiary.getProviderId());
