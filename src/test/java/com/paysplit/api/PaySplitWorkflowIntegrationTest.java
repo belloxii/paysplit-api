@@ -8,6 +8,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.paysplit.api.deposits.DepositService;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +29,9 @@ class PaySplitWorkflowIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private DepositService depositService;
 
     @Test
     void userCanCreateRulesPreviewAndSimulateAnIdempotentDeposit() throws Exception {
@@ -171,6 +177,89 @@ class PaySplitWorkflowIntegrationTest {
                         .header("Authorization", bearer(otherToken)))
                 .andExpect(status().isNotFound());
     }
+
+
+    @Test
+    void salaryScheduleTracksVerifiedDepositsAndManualRunsIdempotently() throws Exception {
+        String email = "salary-cycle-" + UUID.randomUUID() + "@example.test";
+        String token = register(email);
+        LocalDate nextPayDate = LocalDate.now(ZoneId.of("Africa/Lagos")).plusDays(7);
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/salary-schedule")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new SchedulePayload("MONTHLY", nextPayDate, 10000000L, true, "Monthly payroll"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.frequency").value("MONTHLY"))
+                .andExpect(jsonPath("$.nextPayDate").value(nextPayDate.toString()))
+                .andExpect(jsonPath("$.notes").value("Monthly payroll"));
+
+        mockMvc.perform(post("/api/v1/rules")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Emergency savings","type":"FIXED","value":1000000,
+                                 "priority":1,"enabled":true,"destinationType":"LABEL","destinationReference":null}
+                                """))
+                .andExpect(status().isCreated());
+
+        depositService.recordFlutterwaveDeposit(email, "salary-test-" + UUID.randomUUID(), 10000000L);
+
+        mockMvc.perform(get("/api/v1/salary-cycles").header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].executionType").value("VERIFIED_DEPOSIT"))
+                .andExpect(jsonPath("$[0].amountMinor").value(10000000));
+
+        String idempotencyKey = "salary-cycle-run-" + UUID.randomUUID();
+        MvcResult firstRun = mockMvc.perform(post("/api/v1/salary-cycles/run-now")
+                        .header("Authorization", bearer(token))
+                        .header("Idempotency-Key", idempotencyKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amountMinor\":5000000}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.executionType").value("MANUAL"))
+                .andExpect(jsonPath("$.amountMinor").value(5000000))
+                .andReturn();
+        String cycleId = objectMapper.readTree(firstRun.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(post("/api/v1/salary-cycles/run-now")
+                        .header("Authorization", bearer(token))
+                        .header("Idempotency-Key", idempotencyKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amountMinor\":5000000}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(cycleId));
+
+        mockMvc.perform(post("/api/v1/salary-cycles/run-now")
+                        .header("Authorization", bearer(token))
+                        .header("Idempotency-Key", idempotencyKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amountMinor\":6000000}"))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(get("/api/v1/salary-cycles").header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
+
+        mockMvc.perform(get("/api/v1/salary-schedule").header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextPayDate").value(nextPayDate.plusMonths(2).toString()));
+    }
+
+    @Test
+    void salaryScheduleRejectsPastPayDates() throws Exception {
+        String token = register("salary-date-" + UUID.randomUUID() + "@example.test");
+        LocalDate yesterday = LocalDate.now(ZoneId.of("Africa/Lagos")).minusDays(1);
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/salary-schedule")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new SchedulePayload("MONTHLY", yesterday, null, true, null))))
+                .andExpect(status().isBadRequest());
+    }
+
+    private record SchedulePayload(String frequency, LocalDate nextPayDate,
+            Long expectedAmountMinor, boolean active, String notes) {}
 
     private String register(String email) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/v1/auth/register")

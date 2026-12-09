@@ -10,6 +10,7 @@ import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
 import com.paysplit.api.wallet.WalletService;
 import com.paysplit.api.notifications.NotificationService;
+import com.paysplit.api.salary.SalaryCycleService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -34,6 +35,7 @@ public class DepositService {
     private final AuditEventService auditEvents;
     private final WalletService walletService;
     private final NotificationService notifications;
+    private final SalaryCycleService salaryCycles;
 
     public DepositService(
             AppUserRepository users,
@@ -44,7 +46,8 @@ public class DepositService {
             AllocationCalculator calculator,
             AuditEventService auditEvents,
             WalletService walletService,
-            NotificationService notifications) {
+            NotificationService notifications,
+            SalaryCycleService salaryCycles) {
         this.users = users;
         this.deposits = deposits;
         this.rules = rules;
@@ -54,6 +57,7 @@ public class DepositService {
         this.auditEvents = auditEvents;
         this.walletService = walletService;
         this.notifications = notifications;
+        this.salaryCycles = salaryCycles;
     }
 
     @Transactional
@@ -206,6 +210,7 @@ public class DepositService {
                 .toList();
         entries.saveAll(plannedEntries);
         walletService.postVerifiedDeposit(user.getId(), deposit, run, plannedEntries);
+        salaryCycles.recordVerifiedDeposit(user, deposit, run);
         notifications.create(user.getId(), "DEPOSIT", "Deposit received",
                 "A verified Flutterwave deposit was added to your PaySplit wallets.");
         auditEvents.record(user.getId(), "DEPOSIT", deposit.getId(), "FLUTTERWAVE_DEPOSIT_VERIFIED",
