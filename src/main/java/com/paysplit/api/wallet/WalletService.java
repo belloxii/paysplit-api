@@ -59,6 +59,31 @@ public class WalletService {
                         "availableMinor", run.getRemainingMinor()));
     }
 
+
+    @Transactional
+    public void reserveTransfer(UUID userId, UUID walletAccountId, UUID transferId, long amountMinor) {
+        WalletAccountEntity account = accounts.findByIdAndUserId(walletAccountId, userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Wallet account not found."));
+        try {
+            account.debit(amountMinor);
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Insufficient wallet balance.", exception);
+        }
+        ledger.save(new WalletLedgerEntryEntity(userId, account.getId(), "DEBIT",
+                amountMinor, "TRANSFER", transferId, "transfer:" + transferId + ":reserve",
+                "Reserve funds for bank transfer"));
+    }
+
+    @Transactional
+    public void refundTransfer(UUID userId, UUID walletAccountId, UUID transferId, long amountMinor) {
+        WalletAccountEntity account = accounts.findByIdAndUserId(walletAccountId, userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Wallet account not found."));
+        account.credit(amountMinor);
+        ledger.save(new WalletLedgerEntryEntity(userId, account.getId(), "CREDIT",
+                amountMinor, "TRANSFER", transferId, "transfer:" + transferId + ":refund",
+                "Refund failed bank transfer"));
+    }
+
     @Transactional(readOnly = true)
     public List<WalletAccountResponse> list(String email) {
         AppUser user = users.findByEmailIgnoreCase(email)
