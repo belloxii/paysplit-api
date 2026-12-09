@@ -101,6 +101,7 @@ public class PaymentService {
         boolean valid=data != null
             && "success".equalsIgnoreCase(response.path("status").asText())
             && "successful".equalsIgnoreCase(data.path("status").asText())
+            && transactionId.equals(data.path("id").asText())
             && txRef.equals(data.path("tx_ref").asText())
             && "NGN".equalsIgnoreCase(data.path("currency").asText())
             && data.path("amount").decimalValue().compareTo(
