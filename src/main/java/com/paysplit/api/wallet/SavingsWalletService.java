@@ -19,10 +19,13 @@ public class SavingsWalletService {
     private final SavingsWalletMetadataRepository metadata;
     private final AllocationRuleRepository rules;
     private final AuditEventService audit;
+    private final WalletLedgerEntryRepository ledger;
 
     public SavingsWalletService(AppUserRepository users, WalletAccountRepository accounts,
-            SavingsWalletMetadataRepository metadata, AllocationRuleRepository rules, AuditEventService audit) {
-        this.users = users; this.accounts = accounts; this.metadata = metadata; this.rules = rules; this.audit = audit;
+            SavingsWalletMetadataRepository metadata, AllocationRuleRepository rules, AuditEventService audit,
+            WalletLedgerEntryRepository ledger) {
+        this.users = users; this.accounts = accounts; this.metadata = metadata; this.rules = rules;
+        this.audit = audit; this.ledger = ledger;
     }
 
     @Transactional(readOnly = true)
@@ -30,6 +33,15 @@ public class SavingsWalletService {
         UUID userId = user(email).getId();
         return metadata.findAllByUserIdAndArchivedFalseOrderByCreatedAtDesc(userId).stream()
                 .map(item -> SavingsWalletResponse.from(ownedAccount(item.getWalletAccountId(), userId), item)).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<WalletActivityResponse> activity(String email, UUID walletId) {
+        UUID userId = user(email).getId();
+        ownedMetadata(walletId, userId);
+        ownedAccount(walletId, userId);
+        return ledger.findTop100ByUserIdAndWalletAccountIdOrderByCreatedAtDesc(userId, walletId).stream()
+                .map(WalletActivityResponse::from).toList();
     }
 
     @Transactional
