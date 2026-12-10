@@ -21,7 +21,6 @@ public class AppUser {
     @Column(name = "country_code", nullable = false, length = 2) private String countryCode = "NG";
     @Column(name = "currency", nullable = false, length = 3) private String currency = "NGN";
     @Column(name = "employer_name", length = 160) private String employerName;
-    @Column(name = "email_verified", nullable = false) private boolean emailVerified = true;
     @Column(name = "password_changed_at") private Instant passwordChangedAt;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
@@ -33,7 +32,6 @@ public class AppUser {
         this.passwordHash = passwordHash;
         this.fullName = fullName;
         this.role = "USER";
-        this.emailVerified = true;
     }
     public void updateProfile(String fullName, String phone, String countryCode,
             String currency, String employerName) {
@@ -63,7 +61,6 @@ public class AppUser {
     public String getCountryCode() { return countryCode; }
     public String getCurrency() { return currency; }
     public String getEmployerName() { return employerName; }
-    public boolean isEmailVerified() { return emailVerified; }
     public Instant getPasswordChangedAt() { return passwordChangedAt; }
     public Instant getCreatedAt() { return createdAt; }
 }
