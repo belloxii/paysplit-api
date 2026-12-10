@@ -1,7 +1,7 @@
 ALTER TABLE app_user
     ADD COLUMN phone VARCHAR(30),
-    ADD COLUMN country_code CHAR(2) NOT NULL DEFAULT 'NG',
-    ADD COLUMN currency CHAR(3) NOT NULL DEFAULT 'NGN',
+    ADD COLUMN country_code VARCHAR(2) NOT NULL DEFAULT 'NG',
+    ADD COLUMN currency VARCHAR(3) NOT NULL DEFAULT 'NGN',
     ADD COLUMN employer_name VARCHAR(160),
     ADD COLUMN email_verified BOOLEAN NOT NULL DEFAULT TRUE,
     ADD COLUMN password_changed_at TIMESTAMPTZ;
