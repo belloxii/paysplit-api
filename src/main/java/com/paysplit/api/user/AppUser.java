@@ -22,6 +22,7 @@ public class AppUser {
     @Column(name = "currency", nullable = false, length = 3) private String currency = "NGN";
     @Column(name = "employer_name", length = 160) private String employerName;
     @Column(name = "password_changed_at") private Instant passwordChangedAt;
+    @Column(name = "email_verified", nullable = false) private boolean emailVerified = false;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
 
@@ -41,6 +42,8 @@ public class AppUser {
         this.currency = currency;
         this.employerName = employerName;
     }
+    public void markEmailVerified() { this.emailVerified = true; }
+    public boolean isEmailVerified() { return emailVerified; }
     public void changePassword(String passwordHash) {
         this.passwordHash = passwordHash;
         this.passwordChangedAt = Instant.now();
