@@ -29,6 +29,7 @@ public class JwtService {
         return Jwts.builder()
                 .subject(user.getUsername())
                 .issuedAt(Date.from(now))
+                .claim("issuedAtMillis", now.toEpochMilli())
                 .expiration(Date.from(now.plusMillis(expirationMillis)))
                 .signWith(signingKey)
                 .compact();
@@ -41,6 +42,12 @@ public class JwtService {
                 .parseSignedClaims(token)
                 .getPayload();
         return claims.getSubject();
+    }
+
+    public Instant extractIssuedAt(String token) {
+        Claims claims = Jwts.parser().verifyWith(signingKey).build().parseSignedClaims(token).getPayload();
+        Long exactMillis = claims.get("issuedAtMillis", Long.class);
+        return exactMillis == null ? claims.getIssuedAt().toInstant() : Instant.ofEpochMilli(exactMillis);
     }
 
     public boolean isTokenValid(String token, UserDetails user) {

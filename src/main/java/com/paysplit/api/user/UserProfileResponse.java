@@ -1,0 +1,13 @@
+package com.paysplit.api.user;
+
+import java.time.Instant;
+import java.util.UUID;
+
+public record UserProfileResponse(UUID id, String fullName, String email, String phone,
+        String countryCode, String currency, String employerName, Instant createdAt) {
+    public static UserProfileResponse from(AppUser user) {
+        return new UserProfileResponse(user.getId(), user.getFullName(), user.getEmail(),
+                user.getPhone(), user.getCountryCode(), user.getCurrency(),
+                user.getEmployerName(), user.getCreatedAt());
+    }
+}
