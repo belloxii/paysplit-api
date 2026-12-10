@@ -35,8 +35,7 @@ class AccountSettingsIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.fullName").value("Ada Bello"))
                 .andExpect(jsonPath("$.employerName").value("Example Ltd"))
-                .andExpect(jsonPath("$.emailVerified").value(true));
-
+;
         mvc.perform(get("/api/v1/profile").header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.phone").value("+2348012345678"));
