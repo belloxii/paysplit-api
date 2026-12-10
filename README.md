@@ -139,3 +139,22 @@ See [Phase 3 API and safety notes](docs/PHASE-3.md). Salary schedules store expe
 ## Phase 4 — payday reminders and automation guardrails
 
 See [Phase 4 implementation notes](docs/PHASE-4.md). The backend checks due active schedules and creates one in-app reminder per expected payday. Row-level database locks and a persisted reminder date prevent duplicate reminders across concurrent API instances. Reminders never create deposits or move money: the existing verified Flutterwave pay-in remains the event that triggers automatic allocation.
+
+
+## Account profile and settings API
+
+The account/settings endpoints are authenticated and scoped to the bearer-token principal:
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/v1/profile` | Read the current user's name, email, phone, country, currency, employer and email-verification flag |
+| PUT | `/api/v1/profile` | Update editable profile and payroll-employer details |
+| GET | `/api/v1/notification-preferences` | Read in-app, email and SMS preference flags |
+| PUT | `/api/v1/notification-preferences` | Persist notification channel preferences |
+| POST | `/api/v1/auth/change-password` | Change password after verifying the current password |
+
+Password changes update the account's password-change timestamp. JWTs include a signed millisecond-precision issue-time claim; the authentication filter rejects tokens issued before the latest password change, revoking all existing sessions. Users must sign in again after changing their password.
+
+Notification email/SMS preferences are stored but do not imply that delivery providers are configured. The current notification delivery implementation remains in-app only. Email verification/password-reset delivery, MFA and individual device/session management are not provided by these endpoints.
+
+Allocation rules already support full updates through `PUT /api/v1/rules/{id}`; use the `enabled` field to pause or reactivate a rule. Salary schedule notes are persisted by `PUT /api/v1/salary-schedule`. Wallet statements support a caller-selected `from` and `to` date range (maximum 366 days) through `GET /api/v1/wallets/statement`.
