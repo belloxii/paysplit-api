@@ -18,11 +18,12 @@ public class NotificationPreferenceService {
             NotificationPreferenceRepository preferences, AuditEventService audit) {
         this.users = users; this.preferences = preferences; this.audit = audit;
     }
-    @Transactional(readOnly = true)
+    @Transactional
     public NotificationPreferenceResponse get(String email) {
         AppUser user = requireUser(email);
-        return NotificationPreferenceResponse.from(preferences.findById(user.getId())
-                .orElseGet(() -> new NotificationPreferenceEntity(user.getId())));
+        NotificationPreferenceEntity preference = preferences.findById(user.getId())
+                .orElseGet(() -> preferences.save(new NotificationPreferenceEntity(user.getId())));
+        return NotificationPreferenceResponse.from(preference);
     }
     @Transactional
     public NotificationPreferenceResponse update(String email, NotificationPreferenceRequest request) {
