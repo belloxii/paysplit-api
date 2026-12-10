@@ -12,6 +12,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
+import com.paysplit.api.user.AppUserRepository;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 @Component
@@ -19,12 +20,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final PaySplitUserDetailsService userDetailsService;
+    private final AppUserRepository users;
 
     public JwtAuthenticationFilter(
             JwtService jwtService,
-            PaySplitUserDetailsService userDetailsService) {
+            PaySplitUserDetailsService userDetailsService,
+            AppUserRepository users) {
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
+        this.users = users;
     }
 
     @Override
@@ -43,7 +47,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String email = jwtService.extractUsername(token);
             if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails user = userDetailsService.loadUserByUsername(email);
-                if (jwtService.isTokenValid(token, user)) {
+                var account = users.findByEmailIgnoreCase(email).orElseThrow();
+                boolean issuedAfterPasswordChange = account.getPasswordChangedAt() == null
+                        || !jwtService.extractIssuedAt(token).isBefore(account.getPasswordChangedAt());
+                if (jwtService.isTokenValid(token, user) && issuedAfterPasswordChange) {
                     UsernamePasswordAuthenticationToken authentication =
                             new UsernamePasswordAuthenticationToken(
                                     user, null, user.getAuthorities());
