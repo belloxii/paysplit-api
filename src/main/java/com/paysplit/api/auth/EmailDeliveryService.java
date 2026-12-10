@@ -18,12 +18,15 @@ public class EmailDeliveryService {
             @Value("${spring.mail.host:}") String host) {
         this.sender=sender; this.from=from; this.host=host;
     }
-    public void send(String recipient, String subject, String body) {
-        JavaMailSender mailer=sender.getIfAvailable();
-        if (host == null || host.isBlank() || mailer == null) {
+    public void ensureConfigured() {
+        if (host == null || host.isBlank() || sender.getIfAvailable() == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Email delivery is not configured. Set MAIL_HOST and the mail credentials before using this workflow.");
         }
+    }
+    public void send(String recipient, String subject, String body) {
+        ensureConfigured();
+        JavaMailSender mailer=sender.getIfAvailable();
         SimpleMailMessage message=new SimpleMailMessage();
         message.setFrom(from); message.setTo(recipient); message.setSubject(subject); message.setText(body);
         mailer.send(message);

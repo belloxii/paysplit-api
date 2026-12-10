@@ -38,6 +38,7 @@ public class AccountActionService {
 
     @Transactional
     public void requestVerification(String address) {
+        email.ensureConfigured();
         users.findByEmailIgnoreCase(address.trim().toLowerCase(Locale.ROOT)).ifPresent(user -> {
             if (!user.isEmailVerified()) issue(user, "EMAIL_VERIFICATION", 24, "/verify-email", "Verify your PaySplit email");
         });
@@ -53,6 +54,7 @@ public class AccountActionService {
 
     @Transactional
     public void requestPasswordReset(String address) {
+        email.ensureConfigured();
         users.findByEmailIgnoreCase(address.trim().toLowerCase(Locale.ROOT))
             .ifPresent(user -> issue(user, "PASSWORD_RESET", 1, "/reset-password", "Reset your PaySplit password"));
     }
