@@ -20,6 +20,11 @@ public class SavingsWalletController {
         return service.list(principal.getUsername());
     }
 
+    @GetMapping("/{id}/activity")
+    public List<WalletActivityResponse> activity(@AuthenticationPrincipal UserDetails principal, @PathVariable UUID id) {
+        return service.activity(principal.getUsername(), id);
+    }
+
     @PostMapping
     public ResponseEntity<SavingsWalletResponse> create(@AuthenticationPrincipal UserDetails principal,
             @Valid @RequestBody SavingsWalletRequest request) {
