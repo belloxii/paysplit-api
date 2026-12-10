@@ -43,6 +43,11 @@ public class JwtService {
         return claims.getSubject();
     }
 
+    public Instant extractIssuedAt(String token) {
+        return Jwts.parser().verifyWith(signingKey).build().parseSignedClaims(token)
+                .getPayload().getIssuedAt().toInstant();
+    }
+
     public boolean isTokenValid(String token, UserDetails user) {
         return user.getUsername().equals(extractUsername(token));
     }
