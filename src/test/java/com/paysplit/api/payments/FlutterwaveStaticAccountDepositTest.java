@@ -47,7 +47,7 @@ class FlutterwaveStaticAccountDepositTest {
                         "tx_ref": "PSSTATIC-TEST-REF",
                         "currency": "NGN",
                         "status": "successful",
-                        "amount": "1250.50"
+                        "amount": 1250.50
                       }
                     }
                     """, MediaType.APPLICATION_JSON));
