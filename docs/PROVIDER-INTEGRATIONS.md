@@ -57,6 +57,16 @@ The backend also exposes:
 
 These are Flutterwave dynamic NGN virtual accounts, not permanent static accounts. They are created for a specific amount and expire after one hour by default. The `charge.completed` webhook is signature-checked and the transaction is verified server-to-server before the account is marked paid and the deposit is recorded. The provider's transaction reference is used to reconcile the incoming payment. See Flutterwave's [NGN virtual account guide](https://developer.flutterwave.com/docs/virtual-accounts/ngn).
 
+### Permanent salary collection accounts
+
+- `POST /api/v1/virtual-accounts/permanent` — authenticated; requires `Idempotency-Key`, approved Dojah KYC, Nigerian profile details, an 11-digit BVN or NIN, and explicit consent.
+- One reusable static NGN account is provisioned per PaySplit user. Repeated requests return the existing account.
+- Flutterwave must have static NGN virtual-account capability enabled for the merchant. Confirm this in the merchant sandbox before testing.
+- Static accounts accept variable incoming transfer amounts. Each incoming transfer is verified server-to-server and recorded using its unique Flutterwave transaction ID, so multiple salary deposits can be received by the same account.
+- The raw BVN/NIN is sent to Flutterwave only for provisioning and is not stored in PaySplit. The browser must not persist it in local storage, analytics or error reports.
+- The account remains active after an incoming transfer. Dynamic amount-specific accounts retain their one-hour expiry and single-use semantics.
+- See [Permanent collection-account implementation and data handling](https://github.com/belloxii/paysplit-api/blob/main/docs/STATIC-COLLECTION-ACCOUNT.md).
+
 ## Beneficiaries and bank account resolution
 
 The backend exposes:
@@ -73,7 +83,7 @@ Account numbers are encrypted at rest with AES-256-GCM. A separate HMAC-SHA256 k
 
 Generate each independently with `openssl rand -base64 32`. Keep both only in backend deployment secrets. If either key is lost, stored account numbers cannot be decrypted; maintain secure backups and a rotation plan.
 
-Beneficiary creation does not initiate a payout. Transfers remain disabled until a funded wallet/ledger, transfer authorization, idempotency, provider verification, reversal handling and end-to-end payout tests are implemented.
+Beneficiary creation does not itself initiate a payout. A saved beneficiary can be selected as a destination in an allocation rule or used in an authenticated wallet-backed transfer, subject to KYC, sufficient funds, idempotency and provider verification.
 
 ## Internal wallets and bank payouts
 
@@ -97,7 +107,7 @@ Automatic allocation is posted when a Flutterwave collection is verified. The us
 
 ## In-app notifications
 
-`GET /api/v1/notifications` lists the signed-in user's notifications and `POST /api/v1/notifications/{id}/read` marks an owned notification as read. Verified deposits, KYC status changes and payout transfer outcomes create in-app notifications. Email and SMS delivery are not connected.
+`GET /api/v1/notifications` lists the signed-in user's notifications and `POST /api/v1/notifications/{id}/read` marks an owned notification as read. Verified deposits, KYC status changes and payout transfer outcomes create in-app notifications. SMTP email delivery is implemented for account verification, password reset and opted-in email notifications when the relay environment variables are configured. SMS delivery is not connected.
 
 
 ## Automatic beneficiary payouts from salary allocations
