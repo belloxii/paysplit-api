@@ -75,7 +75,7 @@ All private routes require a bearer token returned by registration or login. All
 | POST | `/api/v1/auth/login` | Authenticate and issue access token |
 | GET/POST/PUT/DELETE | `/api/v1/rules` and `/api/v1/rules/{id}` | Manage allocation rules |
 | POST | `/api/v1/allocations/preview` | Preview a split |
-| GET | `/api/v1/deposits` | List deposit records and allocation results |
+| GET | `/api/v1/deposits` | List deposit records and allocation results |\n| GET | `/api/v1/deposits/page` | Paginated deposits with optional date range |
 | GET | `/api/v1/deposits/{id}` | Retrieve an owned deposit receipt |
 | POST | `/api/v1/deposits/simulate` | Record a clearly labelled simulation; requires `Idempotency-Key` |
 | POST | `/api/v1/payments/flutterwave/checkout` | Create hosted NGN checkout; requires `Idempotency-Key` |
@@ -88,7 +88,7 @@ All private routes require a bearer token returned by registration or login. All
 | GET | `/api/v1/beneficiaries/banks` | Retrieve Nigerian bank directory |
 | POST | `/api/v1/beneficiaries/resolve` | Resolve bank account name |
 | GET/POST | `/api/v1/beneficiaries` | List or create KYC-approved beneficiaries |
-| GET | `/api/v1/wallets` | List Available and Savings wallet balances |
+| GET | `/api/v1/wallets` | List Available and Savings wallet balances |\n| GET | `/api/v1/wallets/statement` | Download a date-bounded CSV wallet statement |\n| GET | `/api/v1/wallets/statement.pdf` | Download a date-bounded PDF wallet statement |
 | GET | `/api/v1/savings-wallets` | List the authenticated user's named savings wallets |
 | POST | `/api/v1/savings-wallets` | Create a named savings wallet |
 | PUT | `/api/v1/savings-wallets/{id}` | Update an owned savings wallet |
@@ -97,7 +97,7 @@ All private routes require a bearer token returned by registration or login. All
 | PUT | `/api/v1/salary-schedule` | Create or update the salary schedule |
 | GET | `/api/v1/salary-cycles` | List salary-cycle execution history |
 | POST | `/api/v1/salary-cycles/run-now` | Execute an idempotent manual savings allocation |
-| GET/POST | `/api/v1/transfers` | List or initiate wallet-backed bank transfers |
+| GET/POST | `/api/v1/transfers` | List or initiate wallet-backed bank transfers |\n| GET | `/api/v1/transfers/page` | Paginated transfers with optional date range |
 | POST | `/api/v1/webhooks/flutterwave` | Signed Flutterwave collection/transfer webhook |
 | POST | `/api/v1/webhooks/dojah/kyc` | Signed Dojah KYC webhook |
 
@@ -138,7 +138,7 @@ Savings wallets are user-owned destinations backed by the existing wallet accoun
 
 ## Phase 3 — salary schedules and cycles
 
-See [Phase 3 API and safety notes](docs/PHASE-3.md). Salary schedules store expected pay frequency and the next payday. Dates are planning information only: a scheduled date never credits a wallet or automatically executes an allocation. Verified Flutterwave deposits are recorded as cycles when a schedule is active. An authenticated manual run can allocate existing Available funds using savings rules, with idempotency protection; beneficiary payouts remain restricted to verified deposits and approved KYC.
+See [Phase 3 API and safety notes](docs/PHASE-3.md). Salary schedules store expected pay frequency and the next payday. Dates are planning information only: a scheduled date never credits a wallet or automatically executes an allocation. Verified Flutterwave deposits are recorded as cycles when a schedule is active. An authenticated manual run can allocate existing Available funds using enabled savings and beneficiary rules, with idempotency protection. Beneficiary amounts are ring-fenced in Pending payouts and dispatched through the same approved-KYC, idempotent Flutterwave payout workflow used for verified-deposit allocations.
 
 ## Phase 4 — payday reminders and automation guardrails
 
