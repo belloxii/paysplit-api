@@ -125,4 +125,54 @@ class WalletServiceTest {
         verify(ledger).save(any(WalletLedgerEntryEntity.class));
     }
 
+
+
+    @Test
+    void manualAllocationQueuesBeneficiaryPayoutAndRingFencesFunds() {
+        var users = mock(AppUserRepository.class);
+        var accounts = mock(WalletAccountRepository.class);
+        var ledger = mock(WalletLedgerEntryRepository.class);
+        var audit = mock(AuditEventService.class);
+        var rules = mock(AllocationRuleRepository.class);
+        var calculator = mock(AllocationCalculator.class);
+        var manualRuns = mock(ManualAllocationRunRepository.class);
+        var manualEntries = mock(ManualAllocationEntryRepository.class);
+        var allocationRuns = mock(com.paysplit.api.deposits.AllocationRunRepository.class);
+        var allocationEntries = mock(com.paysplit.api.deposits.AllocationEntryRepository.class);
+
+        var user = new com.paysplit.api.user.AppUser("manual-payout@example.test", "hash", "Test User");
+        UUID userId = user.getId();
+        var available = new WalletAccountEntity(userId, "Available", "AVAILABLE");
+        available.credit(10_000);
+        when(users.findByEmailIgnoreCase(user.getEmail())).thenReturn(Optional.of(user));
+        when(manualRuns.findByUserIdAndIdempotencyKey(userId, "manual-payout-1")).thenReturn(Optional.empty());
+        when(manualRuns.save(any())).thenAnswer(call -> call.getArgument(0));
+        when(accounts.findByUserIdAndName(userId, "Available")).thenReturn(Optional.of(available));
+        when(accounts.findByUserIdAndName(userId, "Pending payouts")).thenReturn(Optional.empty());
+        when(accounts.save(any())).thenAnswer(call -> call.getArgument(0));
+        when(ledger.save(any())).thenAnswer(call -> call.getArgument(0));
+        when(manualEntries.save(any())).thenAnswer(call -> call.getArgument(0));
+        when(allocationRuns.save(any())).thenAnswer(call -> call.getArgument(0));
+        when(allocationEntries.save(any())).thenAnswer(call -> call.getArgument(0));
+
+        UUID ruleId = UUID.randomUUID();
+        UUID beneficiaryId = UUID.randomUUID();
+        when(calculator.preview(4_000, List.of())).thenReturn(new com.paysplit.api.allocation.AllocationPreview(
+                4_000, 4_000, 0,
+                List.of(new com.paysplit.api.allocation.AllocationLine(
+                        ruleId.toString(), "Family support", 4_000, "BENEFICIARY", beneficiaryId.toString()))));
+
+        WalletService service = new WalletService(users, accounts, ledger, audit, rules, calculator,
+                manualRuns, manualEntries, allocationRuns, allocationEntries);
+        ManualAllocationResponse response = service.executeManualAllocation(
+                user.getEmail(), "manual-payout-1", new ManualAllocationRequest(4_000));
+
+        assertEquals(6_000, available.getBalanceMinor());
+        assertEquals("PENDING_TRANSFERS", response.status());
+        assertEquals("PENDING_TRANSFER", response.entries().get(0).status());
+        verify(allocationRuns).save(any(com.paysplit.api.deposits.AllocationRunEntity.class));
+        verify(allocationEntries).save(any(com.paysplit.api.deposits.AllocationEntryEntity.class));
+        verify(ledger, times(2)).save(any(WalletLedgerEntryEntity.class));
+    }
+
 }
