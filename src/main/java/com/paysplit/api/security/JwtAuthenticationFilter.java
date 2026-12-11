@@ -12,11 +12,15 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.paysplit.api.user.AppUserRepository;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+    private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
 
     private final JwtService jwtService;
     private final PaySplitUserDetailsService userDetailsService;
@@ -50,6 +54,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 var account = users.findByEmailIgnoreCase(email).orElseThrow();
                 boolean issuedAfterPasswordChange = account.getPasswordChangedAt() == null
                         || !jwtService.extractIssuedAt(token).isBefore(account.getPasswordChangedAt());
+                if (!issuedAfterPasswordChange) {
+                    log.warn("JWT rejected for {}: token was issued before the account password change", email);
+                }
                 if (jwtService.isTokenValid(token, user) && issuedAfterPasswordChange) {
                     UsernamePasswordAuthenticationToken authentication =
                             new UsernamePasswordAuthenticationToken(
@@ -59,7 +66,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     SecurityContextHolder.getContext().setAuthentication(authentication);
                 }
             }
-        } catch (JwtException | IllegalArgumentException | AuthenticationException ignored) {
+        } catch (JwtException | IllegalArgumentException | AuthenticationException rejected) {
+            // Never log the bearer token or its claims; only log the rejection category.
+            log.warn("JWT authentication failed for {}: {}", request.getRequestURI(), rejected.getClass().getSimpleName());
             SecurityContextHolder.clearContext();
         }
 
