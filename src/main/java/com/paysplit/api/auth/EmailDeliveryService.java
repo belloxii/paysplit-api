@@ -2,23 +2,28 @@ package com.paysplit.api.auth;
 
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * PaySplit's SMTP delivery adapter. All email leaves the application through this
- * service so sender identity, HTML safety, configuration checks and retry policy
- * are applied consistently. Provider credentials remain in deployment secrets.
+ * PaySplit SMTP adapter, following COOPR8's non-blocking delivery model while
+ * retaining PaySplit's explicit configuration gate and branded multipart email.
+ * A mail outage must not roll back account, payment, or notification transactions.
  */
 @Service
 public class EmailDeliveryService {
+    private static final Logger log = LoggerFactory.getLogger(EmailDeliveryService.class);
     private static final int MAX_ATTEMPTS = 2;
+
     private final ObjectProvider<JavaMailSender> sender;
     private final String from;
     private final String fromName;
@@ -40,6 +45,7 @@ public class EmailDeliveryService {
         this.password = password;
     }
 
+    /** Call synchronously before issuing a one-time account-action token. */
     public void ensureConfigured() {
         if (host.isBlank() || username.isBlank() || password.isBlank()
                 || sender.getIfAvailable() == null) {
@@ -48,18 +54,30 @@ public class EmailDeliveryService {
         }
     }
 
+    /**
+     * Send on Spring's background executor, as COOPR8 does. The caller returns
+     * without waiting for the SMTP round-trip; transient failures are retried once
+     * and final failures are logged without exposing recipient addresses or tokens.
+     */
+    @Async
     public void send(String recipient, String subject, String body) {
-        ensureConfigured();
-        MailException lastFailure = null;
-        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-            try {
-                sendOnce(recipient, subject, body);
-                return;
-            } catch (MailException ex) {
-                lastFailure = ex;
+        try {
+            ensureConfigured();
+            MailException lastFailure = null;
+            for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+                try {
+                    sendOnce(recipient, subject, body);
+                    return;
+                } catch (MailException ex) {
+                    lastFailure = ex;
+                }
             }
+            log.error("PaySplit email delivery failed after {} attempts (subject '{}'): {}",
+                    MAX_ATTEMPTS, subject, lastFailure == null ? "unknown mail error" : lastFailure.getMessage());
+        } catch (RuntimeException ex) {
+            log.error("PaySplit email delivery could not be completed (subject '{}'): {}",
+                    subject, ex.getMessage());
         }
-        throw lastFailure;
     }
 
     private void sendOnce(String recipient, String subject, String body) {
@@ -70,7 +88,7 @@ public class EmailDeliveryService {
             helper.setFrom(from, fromName);
             helper.setTo(recipient);
             helper.setSubject(subject);
-            helper.setText(body, html(body));
+            helper.setText(body == null ? "" : body, html(body));
             mailer.send(message);
         } catch (MessagingException | java.io.UnsupportedEncodingException ex) {
             throw new IllegalStateException("Unable to prepare PaySplit email.", ex);
