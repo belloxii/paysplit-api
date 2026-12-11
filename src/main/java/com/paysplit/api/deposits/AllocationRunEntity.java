@@ -11,7 +11,7 @@ import java.util.UUID;
 @Table(name = "allocation_run")
 public class AllocationRunEntity {
     @Id private UUID id;
-    @Column(name = "deposit_id", nullable = false, unique = true) private UUID depositId;
+    @Column(name = "deposit_id", unique = true) private UUID depositId;
     @Column(name = "user_id", nullable = false) private UUID userId;
     @Column(name = "total_allocated_minor", nullable = false) private long totalAllocatedMinor;
     @Column(name = "remaining_minor", nullable = false) private long remainingMinor;
