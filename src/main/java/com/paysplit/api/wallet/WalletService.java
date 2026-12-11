@@ -6,12 +6,15 @@ import com.paysplit.api.allocation.AllocationPreview;
 import com.paysplit.api.allocation.AllocationRuleInput;
 import com.paysplit.api.rules.AllocationRuleRepository;
 import com.paysplit.api.deposits.AllocationEntryEntity;
+import com.paysplit.api.deposits.AllocationEntryRepository;
 import com.paysplit.api.deposits.AllocationRunEntity;
+import com.paysplit.api.deposits.AllocationRunRepository;
 import com.paysplit.api.deposits.DepositEntity;
 import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,13 +30,26 @@ public class WalletService {
     private final AllocationCalculator calculator;
     private final ManualAllocationRunRepository manualRuns;
     private final ManualAllocationEntryRepository manualEntries;
+    private final AllocationRunRepository allocationRuns;
+    private final AllocationEntryRepository allocationEntries;
 
     public WalletService(AppUserRepository users, WalletAccountRepository accounts,
             WalletLedgerEntryRepository ledger, AuditEventService auditEvents,
             AllocationRuleRepository rules, AllocationCalculator calculator,
             ManualAllocationRunRepository manualRuns, ManualAllocationEntryRepository manualEntries) {
+        this(users, accounts, ledger, auditEvents, rules, calculator, manualRuns, manualEntries, null, null);
+    }
+
+    @Autowired
+    public WalletService(AppUserRepository users, WalletAccountRepository accounts,
+            WalletLedgerEntryRepository ledger, AuditEventService auditEvents,
+            AllocationRuleRepository rules, AllocationCalculator calculator,
+            ManualAllocationRunRepository manualRuns, ManualAllocationEntryRepository manualEntries,
+            AllocationRunRepository allocationRuns, AllocationEntryRepository allocationEntries) {
         this.users = users; this.accounts = accounts; this.ledger = ledger; this.auditEvents = auditEvents;
-        this.rules = rules; this.calculator = calculator; this.manualRuns = manualRuns; this.manualEntries = manualEntries;
+        this.rules = rules; this.calculator = calculator; this.manualRuns = manualRuns;
+        this.manualEntries = manualEntries; this.allocationRuns = allocationRuns;
+        this.allocationEntries = allocationEntries;
     }
 
     @Transactional
@@ -166,11 +182,6 @@ public class WalletService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The requested allocation exceeds the available wallet balance.");
         }
         var userRules = rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(user.getId());
-        if (userRules.stream().anyMatch(rule -> rule.isEnabled()
-                && "BENEFICIARY".equalsIgnoreCase(rule.getDestinationType()))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Manual splits cannot execute beneficiary payouts. Use a verified salary deposit for beneficiary rules.");
-        }
         var inputs = userRules.stream()
                 .map(rule -> new AllocationRuleInput(rule.getId().toString(), rule.getName(),
                         rule.getType(), rule.getValue(), rule.getPriority(), rule.isEnabled(), rule.getDestinationType(), rule.getDestinationReference())).toList();
@@ -183,14 +194,43 @@ public class WalletService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Create at least one enabled allocation rule before running a manual split.");
         }
+        boolean hasBeneficiaryPayouts = preview.allocations().stream()
+                .anyMatch(line -> "BENEFICIARY".equalsIgnoreCase(line.destinationType()));
+        if (hasBeneficiaryPayouts && (allocationRuns == null || allocationEntries == null)) {
+            throw new IllegalStateException("Manual payout dispatch is not configured.");
+        }
         ManualAllocationRunEntity run = manualRuns.save(new ManualAllocationRunEntity(
                 user.getId(), available.getId(), request.amountMinor(), preview.totalAllocatedMinor(),
                 preview.remainingMinor(), key, fingerprint));
+        AllocationRunEntity payoutRun = hasBeneficiaryPayouts
+                ? allocationRuns.save(new AllocationRunEntity(null, user.getId(),
+                        preview.totalAllocatedMinor(), preview.remainingMinor(), "PENDING_TRANSFERS"))
+                : null;
         java.util.List<ManualAllocationEntryEntity> created = new java.util.ArrayList<>();
         for (var line : preview.allocations()) {
             if (line.amountMinor() <= 0) continue;
             String destination = line.name() == null ? "Savings" : line.name().trim();
             if (destination.length() > 88) destination = destination.substring(0, 88);
+            if ("BENEFICIARY".equalsIgnoreCase(line.destinationType())) {
+                WalletAccountEntity payoutHold = account(user.getId(), "Pending payouts", "PAYOUT_HOLD");
+                available.debit(line.amountMinor());
+                payoutHold.credit(line.amountMinor());
+                UUID ruleId = UUID.fromString(line.ruleId());
+                AllocationEntryEntity payout = allocationEntries.save(new AllocationEntryEntity(
+                        payoutRun.getId(), ruleId, destination, line.amountMinor(), "NGN",
+                        "BENEFICIARY", line.destinationReference(), "PENDING_TRANSFER"));
+                ManualAllocationEntryEntity entry = manualEntries.save(new ManualAllocationEntryEntity(
+                        run.getId(), ruleId, destination, line.amountMinor(), "PENDING_TRANSFER"));
+                created.add(entry);
+                String reference = "manual-payout:" + payout.getId();
+                ledger.save(new WalletLedgerEntryEntity(user.getId(), available.getId(), "DEBIT",
+                        line.amountMinor(), "ALLOCATION", payout.getId(), reference + ":debit",
+                        "Earmark manual allocation for beneficiary payout"));
+                ledger.save(new WalletLedgerEntryEntity(user.getId(), payoutHold.getId(), "CREDIT",
+                        line.amountMinor(), "ALLOCATION", payout.getId(), reference + ":credit",
+                        "Hold funds for manual beneficiary payout"));
+                continue;
+            }
             WalletAccountEntity savings;
             if ("WALLET".equalsIgnoreCase(line.destinationType())) {
                 try {
@@ -218,11 +258,16 @@ public class WalletService {
                     "manual:" + run.getId() + ":" + entry.getId() + ":credit",
                     "Manual savings allocation"));
         }
+        if (hasBeneficiaryPayouts) {
+            run.markPendingTransfers();
+            manualRuns.save(run);
+        }
         auditEvents.record(user.getId(), "WALLET", available.getId(), "MANUAL_ALLOCATION_POSTED",
                 java.util.Map.of("runId", run.getId().toString(),
                         "amountMinor", request.amountMinor(),
                         "allocatedMinor", run.getTotalAllocatedMinor(),
-                        "remainingMinor", run.getRemainingMinor()));
+                        "remainingMinor", run.getRemainingMinor(),
+                        "beneficiaryPayoutsQueued", hasBeneficiaryPayouts));
         return ManualAllocationResponse.from(run, created);
     }
 
