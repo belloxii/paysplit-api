@@ -1,6 +1,9 @@
 package com.paysplit.api.deposits;
 
 import java.util.List;
+import java.time.Instant;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -16,4 +19,8 @@ public interface DepositRepository extends JpaRepository<DepositEntity, UUID> {
 
     @Query("select coalesce(sum(d.amountMinor), 0) from DepositEntity d where d.source = :source and d.status = :status")
     long sumAmountMinorBySourceAndStatus(@Param("source") String source, @Param("status") String status);
+    Page<DepositEntity> findAllByUserIdOrderByReceivedAtDesc(UUID userId, Pageable pageable);
+    Page<DepositEntity> findAllByUserIdAndReceivedAtGreaterThanEqualAndReceivedAtLessThanOrderByReceivedAtDesc(
+            UUID userId, Instant from, Instant to, Pageable pageable);
+
 }
