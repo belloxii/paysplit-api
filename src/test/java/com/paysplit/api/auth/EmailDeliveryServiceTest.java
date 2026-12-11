@@ -37,9 +37,9 @@ class EmailDeliveryServiceTest {
 
         service.send("person@example.test", "Verify your email", "Hello <user>\n\nOpen your link.");
 
-        var captor = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
+        var captor = org.mockito.ArgumentCaptor.forClass(MimeMessage[].class);
         verify(sender).send(captor.capture());
-        MimeMessage sent = captor.getValue();
+        MimeMessage sent = captor.getValue()[0];
         assertEquals("Verify your email", sent.getSubject());
         assertEquals("person@example.test", sent.getAllRecipients()[0].toString());
         assertTrue(sent.getFrom()[0].toString().contains("verified@example.test"));
@@ -64,13 +64,13 @@ class EmailDeliveryServiceTest {
         JavaMailSender sender = mock(JavaMailSender.class);
         when(sender.createMimeMessage()).thenAnswer(invocation -> message());
         doThrow(new MailSendException("relay unavailable"))
-                .when(sender).send(any(MimeMessage.class));
+                 .when(sender).send(any(MimeMessage[].class));
         EmailDeliveryService service = new EmailDeliveryService(
                 provider(sender), "verified@example.test", "PaySplit", "smtp.example.test",
                 "smtp-user", "smtp-password");
 
         service.send("person@example.test", "Notice", "A test message.");
 
-        verify(sender, times(2)).send(any(MimeMessage.class));
+        verify(sender, times(2)).send(any(MimeMessage[].class));
     }
 }
