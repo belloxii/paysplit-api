@@ -19,9 +19,13 @@ public class ManualAllocationEntryEntity {
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     protected ManualAllocationEntryEntity() {}
     public ManualAllocationEntryEntity(UUID runId, UUID ruleId, String destinationName, long amountMinor) {
+        this(runId, ruleId, destinationName, amountMinor, "POSTED");
+    }
+    public ManualAllocationEntryEntity(UUID runId, UUID ruleId, String destinationName,
+            long amountMinor, String status) {
         this.id = UUID.randomUUID(); this.runId = runId; this.ruleId = ruleId;
         this.destinationName = destinationName; this.amountMinor = amountMinor;
-        this.status = "POSTED"; this.createdAt = Instant.now();
+        this.status = status; this.createdAt = Instant.now();
     }
     public UUID getId() { return id; }
     public UUID getRunId() { return runId; }
