@@ -107,3 +107,23 @@ Allocation rules support `LABEL` (legacy internal savings destination), `WALLET`
 The scheduled payout dispatcher uses the stable allocation-entry ID as its idempotency key and calls the same KYC-gated Flutterwave transfer service used by manual payouts. The transfer is debited from Pending payouts before provider initiation, preventing manual transfers from spending earmarked salary funds. A KYC-blocked payout remains ring-fenced in Pending payouts and is retried after KYC approval; verified failed transfers are refunded to Available. Provider-pending and ambiguous outcomes retain their reservation until server-side verification resolves them. Failed, verified transfers are refunded by the transfer service and the allocation run is marked completed with exceptions.
 
 The dispatcher defaults to a 15-second interval and can be configured with `APP_PAYOUT_DISPATCH_INTERVAL_MS`. Manual wallet splits intentionally reject enabled beneficiary payout rules; beneficiary payouts are initiated from verified salary deposits only.
+
+## PaySplit SMTP email processor
+
+PaySplit owns the application email-processing layer and sends through a standard SMTP relay using Spring's JavaMail transport. All account-action messages use the same delivery service, branded HTML wrapper and plain-text alternative. The processor validates configuration before issuing verification/reset tokens and retries a transient SMTP send failure once. It does not store SMTP credentials or email content in the database.
+
+Configure these backend environment variables only in the API host's secret/environment settings:
+
+- `MAIL_HOST` — SMTP server hostname.
+- `MAIL_PORT` — usually 587 for STARTTLS or 465 for implicit TLS.
+- `MAIL_USERNAME` — SMTP login.
+- `MAIL_PASSWORD` — SMTP password or provider-generated app password.
+- `MAIL_FROM` — verified sender email address.
+- `MAIL_FROM_NAME` — sender display name (defaults to PaySplit).
+- `MAIL_SMTP_AUTH` — `true` when the relay requires authentication (default true).
+- `MAIL_SMTP_STARTTLS` — `true` for STARTTLS (default true; normally use with port 587).
+- `MAIL_SMTP_SSL_ENABLE` — `true` for implicit TLS (default false; normally use with port 465).
+
+Use the TLS mode and port specified by the SMTP provider; do not enable implicit SSL and STARTTLS simultaneously. Verify the sender domain/address with the provider and publish its required SPF/DKIM (and DMARC where available) DNS records before production delivery. Never commit credentials, paste passwords into GitHub issues, or put SMTP secrets in frontend/Vercel variables. For local development, use a sandbox SMTP inbox. Account verification and password reset return a service-unavailable response until SMTP host, username and password are configured.
+
+This processor is an SMTP transport and message renderer, not a mailbox host or an email-provider replacement. SMTP relay credentials must be issued by the email service you choose.
