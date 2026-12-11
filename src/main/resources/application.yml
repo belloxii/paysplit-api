@@ -28,9 +28,13 @@ spring:
     properties:
       mail:
         smtp:
-          auth: true
+          auth: ${MAIL_SMTP_AUTH:true}
           starttls:
-            enable: true
+            enable: ${MAIL_SMTP_STARTTLS:true}
+          ssl:
+            enable: ${MAIL_SMTP_SSL_ENABLE:false}
+        transport:
+          protocol: smtp
 
 management:
   endpoints:
@@ -42,6 +46,7 @@ app:
   frontend-url: ${FRONTEND_BASE_URL:http://localhost:3000}
   mail:
     from: ${MAIL_FROM:no-reply@paysplit.app}
+    from-name: ${MAIL_FROM_NAME:PaySplit}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
   jwt:
