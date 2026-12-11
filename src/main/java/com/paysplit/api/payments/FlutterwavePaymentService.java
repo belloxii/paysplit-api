@@ -156,7 +156,13 @@ public class FlutterwavePaymentService {
             String providerRef = data.path("tx_ref").asText();
             String currency = data.path("currency").asText();
             String providerStatus = data.path("status").asText();
-            BigDecimal amount = data.path("amount").decimalValue();
+            BigDecimal amount;
+            try {
+                amount = new BigDecimal(data.path("amount").asText("0"));
+            } catch (NumberFormatException exception) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Flutterwave returned an invalid payment amount.", exception);
+            }
             BigDecimal expected = BigDecimal.valueOf(account.getAmountMinor(), 2);
             if (!account.getTxRef().equals(providerRef) || !"NGN".equalsIgnoreCase(currency)
                     || amount.signum() <= 0 || (!staticAccount && amount.compareTo(expected) != 0)) {
