@@ -137,7 +137,8 @@ public class FlutterwaveVirtualAccountService {
                     "Add your first and last name to your profile before creating a collection account.");
         }
 
-        String stableReference = user.getId() + ":" + key;\n        String txRef = "PSSTATIC-" + UUID.nameUUIDFromBytes(stableReference.getBytes(StandardCharsets.UTF_8));
+        String stableReference = user.getId() + ":" + key;
+        String txRef = "PSSTATIC-" + UUID.nameUUIDFromBytes(stableReference.getBytes(StandardCharsets.UTF_8));
         Map<String, Object> body = new HashMap<>();
         body.put("email", user.getEmail());
         body.put("firstname", nameParts[0]);
