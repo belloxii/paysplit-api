@@ -1,5 +1,7 @@
 package com.paysplit.api.transfers;
 
+import com.paysplit.api.common.PageResponse;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.paysplit.api.audit.AuditEventService;
 import com.paysplit.api.beneficiaries.BeneficiaryDataCrypto;
@@ -16,9 +18,12 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -157,6 +162,26 @@ public class FlutterwaveTransferService {
                 Map.of("reference", reference, "amountMinor", request.amountMinor(),
                         "beneficiaryId", beneficiary.getId().toString(), "status", transfer.getStatus()));
         return TransferResponse.from(transfer);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<TransferResponse> page(String email, LocalDate from, LocalDate to, int page, int size) {
+        if (page < 0 || size < 1 || size > 100 || ((from == null) != (to == null))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid transaction page or date range.");
+        }
+        if (from != null && (from.isAfter(to) || to.isAfter(LocalDate.now(ZoneId.of("Africa/Lagos")))
+                || from.plusDays(366).isBefore(to))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a valid date range of no more than 366 days.");
+        }
+        UUID userId = users.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED)).getId();
+        var pageable = PageRequest.of(page, size);
+        var result = from == null
+                ? transfers.findAllByUserIdOrderByCreatedAtDesc(userId, pageable)
+                : transfers.findAllByUserIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDesc(
+                        userId, from.atStartOfDay(ZoneId.of("Africa/Lagos")).toInstant(),
+                        to.plusDays(1).atStartOfDay(ZoneId.of("Africa/Lagos")).toInstant(), pageable);
+        return PageResponse.from(result.map(TransferResponse::from));
     }
 
     @Transactional(readOnly = true)
