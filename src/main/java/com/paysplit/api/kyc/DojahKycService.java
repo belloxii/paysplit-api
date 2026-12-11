@@ -8,6 +8,10 @@ import com.paysplit.api.notifications.NotificationService;
 import java.util.Iterator;
 import java.util.Set;
 import java.util.UUID;
+import java.util.ArrayList;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -16,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class DojahKycService {
+    private static final Logger log = LoggerFactory.getLogger(DojahKycService.class);
     private static final Set<String> ACTIVE_STATUSES = Set.of("IN_PROGRESS", "PENDING");
     private final AppUserRepository users;
     private final KycSessionRepository sessions;
@@ -111,9 +116,17 @@ public class DojahKycService {
     }
 
     private void requireConfigured() {
-        if (widgetId.isBlank() || appId.isBlank() || publicKey.isBlank()) {
+        List<String> missing = new ArrayList<>();
+        if (widgetId.isBlank()) missing.add("DOJAH_WIDGET_ID");
+        if (appId.isBlank()) missing.add("DOJAH_APP_ID");
+        if (publicKey.isBlank()) missing.add("DOJAH_PUBLIC_KEY");
+
+        if (!missing.isEmpty()) {
+            log.error("Cannot start KYC session: missing Dojah configuration properties {}", missing);
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Dojah is not configured. Set the published widget ID, app ID and public key.");
+                    "Dojah KYC is not configured. Missing environment variable(s): "
+                            + String.join(", ", missing)
+                            + ". Add them to the backend .env or runtime environment, then restart the API.");
         }
     }
 }
