@@ -19,6 +19,18 @@ public class WalletStatementController {
     private final WalletStatementService statements;
     public WalletStatementController(WalletStatementService statements) { this.statements = statements; }
 
+    @GetMapping(value = "/statement.pdf", produces = "application/pdf")
+    public ResponseEntity<byte[]> downloadPdf(@AuthenticationPrincipal UserDetails principal,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        byte[] pdf = statements.pdf(principal.getUsername(), from, to);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"paysplit-statement-" + from + "-to-" + to + ".pdf\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
+    }
+
     @GetMapping(value = "/statement", produces = "text/csv")
     public ResponseEntity<byte[]> download(@AuthenticationPrincipal UserDetails principal,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
