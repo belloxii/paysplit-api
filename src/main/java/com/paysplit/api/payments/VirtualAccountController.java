@@ -28,6 +28,15 @@ public class VirtualAccountController {
                 .body(accounts.create(principal.getUsername(), idempotencyKey, request));
     }
 
+    @PostMapping("/permanent")
+    public ResponseEntity<VirtualAccountResponse> createPermanent(
+            @AuthenticationPrincipal UserDetails principal,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @Valid @RequestBody CreatePermanentVirtualAccountRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(accounts.createPermanent(principal.getUsername(), idempotencyKey, request));
+    }
+
     @GetMapping
     public List<VirtualAccountResponse> list(@AuthenticationPrincipal UserDetails principal) {
         return accounts.list(principal.getUsername());

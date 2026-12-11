@@ -1,12 +1,14 @@
 package com.paysplit.api.payments;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.paysplit.api.kyc.KycSessionRepository;
 import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,30 +23,27 @@ import org.springframework.web.server.ResponseStatusException;
 public class FlutterwaveVirtualAccountService {
     private final AppUserRepository users;
     private final VirtualAccountRepository accounts;
+    private final KycSessionRepository kycSessions;
     private final RestClient client;
     private final String secretKey;
 
     public FlutterwaveVirtualAccountService(AppUserRepository users, VirtualAccountRepository accounts,
-            RestClient.Builder builder,
+            KycSessionRepository kycSessions, RestClient.Builder builder,
             @Value("${app.flutterwave.base-url:https://api.flutterwave.com/v3}") String baseUrl,
             @Value("${app.flutterwave.secret-key:}") String secretKey) {
-        this.users = users; this.accounts = accounts;
+        this.users = users; this.accounts = accounts; this.kycSessions = kycSessions;
         this.client = builder.baseUrl(baseUrl).build(); this.secretKey = secretKey;
     }
 
     @Transactional
     public VirtualAccountResponse create(String email, String idempotencyKey, CreateVirtualAccountRequest request) {
         requireConfigured();
-        if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 160) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid Idempotency-Key is required.");
-        }
+        String key = validateIdempotencyKey(idempotencyKey);
         if (request.amountMinor() < 100 || request.amountMinor() % 100 != 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Dynamic NGN virtual accounts require a whole-naira amount of at least ₦1.");
         }
-        AppUser user = users.findByEmailIgnoreCase(email)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-        String key = idempotencyKey.trim();
+        AppUser user = requireUser(email);
         String fingerprint = fingerprint(user.getId(), request.amountMinor());
         var existing = accounts.findByUserIdAndIdempotencyKey(user.getId(), key);
         if (existing.isPresent()) {
@@ -84,16 +83,110 @@ public class FlutterwaveVirtualAccountService {
             return VirtualAccountResponse.from(entity);
         } catch (RestClientException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "Unable to create a Flutterwave virtual account.", exception);
+                    "Unable to create a Flutterwave virtual account.");
+        }
+    }
+
+    /**
+     * Creates one reusable NGN static account per approved Nigerian customer.
+     * The BVN/NIN is sent to Flutterwave over TLS and deliberately never persisted,
+     * returned, or included in application error messages.
+     */
+    @Transactional
+    public VirtualAccountResponse createPermanent(String email, String idempotencyKey,
+            CreatePermanentVirtualAccountRequest request) {
+        requireConfigured();
+        String key = validateIdempotencyKey(idempotencyKey);
+        if (!request.consent()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Consent is required before sending an identity number to Flutterwave.");
+        }
+        AppUser user = users.findByEmailIgnoreCaseForUpdate(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        if (!"NG".equalsIgnoreCase(user.getCountryCode())) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Permanent NGN collection accounts are currently available for Nigerian profiles only.");
+        }
+        boolean approved = kycSessions.findFirstByUserIdOrderByCreatedAtDesc(user.getId())
+                .map(session -> "APPROVED".equals(session.getStatus())).orElse(false);
+        if (!approved) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Complete and pass identity verification before creating a permanent collection account.");
+        }
+        if (user.getPhone() == null || user.getPhone().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Add a phone number to your profile before creating a collection account.");
+        }
+
+        String fingerprint = fingerprint(user.getId(), request.identityType());
+        var byKey = accounts.findByUserIdAndIdempotencyKey(user.getId(), key);
+        if (byKey.isPresent()) {
+            VirtualAccountEntity prior = byKey.get();
+            if (!prior.getPayloadFingerprint().equals(fingerprint)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "This idempotency key was already used for a different account request.");
+            }
+            return VirtualAccountResponse.from(prior);
+        }
+        var existingStatic = accounts.findFirstByUserIdAndAccountTypeOrderByCreatedAtDesc(user.getId(), "STATIC");
+        if (existingStatic.isPresent()) return VirtualAccountResponse.from(existingStatic.get());
+
+        String[] nameParts = user.getFullName().trim().split("\\s+", 2);
+        if (nameParts.length < 2 || nameParts[0].isBlank() || nameParts[1].isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Add your first and last name to your profile before creating a collection account.");
+        }
+
+        String stableReference = user.getId().toString();
+        String txRef = "PSSTATIC-" + UUID.nameUUIDFromBytes(stableReference.getBytes(StandardCharsets.UTF_8));
+        Map<String, Object> body = new HashMap<>();
+        body.put("email", user.getEmail());
+        body.put("firstname", nameParts[0]);
+        body.put("lastname", nameParts[1]);
+        body.put("phonenumber", user.getPhone());
+        body.put("currency", "NGN");
+        body.put("tx_ref", txRef);
+        body.put("amount", 0);
+        body.put("is_permanent", true);
+        body.put("narration", "PaySplit salary collection");
+        body.put(request.identityType().equals("BVN") ? "bvn" : "nin", request.identityNumber());
+
+        try {
+            JsonNode response = client.post().uri("/virtual-account-numbers")
+                    .header("Authorization", "Bearer " + secretKey)
+                    .body(body).retrieve().body(JsonNode.class);
+            JsonNode data = response == null ? null : response.path("data");
+            String status = response == null ? "" : response.path("status").asText();
+            String accountNumber = data == null ? "" : data.path("account_number").asText();
+            String bankName = data == null ? "" : data.path("bank_name").asText();
+            String responseCode = data == null ? "" : data.path("response_code").asText();
+            if (!"success".equalsIgnoreCase(status) || accountNumber.isBlank()
+                    || bankName.isBlank() || (!responseCode.isBlank() && !"02".equals(responseCode))) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                        "Flutterwave did not confirm permanent collection account creation.");
+            }
+            VirtualAccountEntity entity = accounts.save(new VirtualAccountEntity(
+                    user.getId(), txRef, key, fingerprint, accountNumber, bankName,
+                    data.path("flw_ref").asText(null), data.path("note").asText("Permanent PaySplit collection account")));
+            return VirtualAccountResponse.from(entity);
+        } catch (RestClientException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Unable to create a permanent Flutterwave collection account.");
         }
     }
 
     @Transactional(readOnly = true)
     public java.util.List<VirtualAccountResponse> list(String email) {
-        UUID userId = users.findByEmailIgnoreCase(email)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED)).getId();
+        UUID userId = requireUser(email).getId();
         return accounts.findAllByUserIdOrderByCreatedAtDesc(userId).stream()
                 .map(VirtualAccountResponse::from).toList();
+    }
+
+    private String validateIdempotencyKey(String idempotencyKey) {
+        if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 160) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid Idempotency-Key is required.");
+        }
+        return idempotencyKey.trim();
     }
 
     private void requireConfigured() {
@@ -103,11 +196,25 @@ public class FlutterwaveVirtualAccountService {
         }
     }
 
+    private AppUser requireUser(String email) {
+        return users.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+    }
+
     private String fingerprint(UUID userId, long amountMinor) {
+        return hash(userId + ":" + amountMinor + ":NGN:VIRTUAL");
+    }
+
+    private String fingerprint(UUID userId, String identityType) {
+        // Do not hash the identifier itself: its low entropy makes a stored hash reversible by guessing.
+        return hash(userId + ":STATIC:" + identityType);
+    }
+
+    private String hash(String value) {
         try {
-            byte[] hash = MessageDigest.getInstance("SHA-256")
-                    .digest((userId + ":" + amountMinor + ":NGN:VIRTUAL").getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is unavailable.", exception);
         }
