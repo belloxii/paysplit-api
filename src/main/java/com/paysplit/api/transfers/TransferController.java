@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -26,6 +27,18 @@ public class TransferController {
             @Valid @RequestBody CreateTransferRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(transfers.create(principal.getUsername(), idempotencyKey, request));
+    }
+
+    @GetMapping("/page")
+    public com.paysplit.api.common.PageResponse<TransferResponse> page(
+            @AuthenticationPrincipal UserDetails principal,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(
+                    iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(
+                    iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return transfers.page(principal.getUsername(), from, to, page, size);
     }
 
     @GetMapping
