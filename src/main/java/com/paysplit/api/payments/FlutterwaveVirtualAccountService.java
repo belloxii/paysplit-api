@@ -201,7 +201,7 @@ public class FlutterwaveVirtualAccountService {
     }
 
     private String fingerprint(UUID userId, long amountMinor) {
-        return hash(userId + ":" + amountMinor + ":NGN:DYNAMIC");
+        return hash(userId + ":" + amountMinor + ":NGN:VIRTUAL");
     }
 
     private String fingerprint(UUID userId, String identityType) {
