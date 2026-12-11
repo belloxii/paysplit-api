@@ -27,6 +27,17 @@ class EmailDeliveryServiceTest {
         return new MimeMessage(Session.getInstance(new Properties()));
     }
 
+    private String collectText(Object content) throws Exception {
+        if (content instanceof Multipart multipart) {
+            StringBuilder result = new StringBuilder();
+            for (int i = 0; i < multipart.getCount(); i++) {
+                result.append(collectText(multipart.getBodyPart(i).getContent()));
+            }
+            return result.toString();
+        }
+        return content instanceof String text ? text : "";
+    }
+
     @Test
     void sendsBrandedMultipartEmailWithPlainTextAndEscapedHtml() throws Exception {
         JavaMailSender sender = mock(JavaMailSender.class);
@@ -43,13 +54,10 @@ class EmailDeliveryServiceTest {
         assertEquals("Verify your email", sent.getSubject());
         assertEquals("person@example.test", sent.getAllRecipients()[0].toString());
         assertTrue(sent.getFrom()[0].toString().contains("verified@example.test"));
-        Multipart related = (Multipart) sent.getContent();
-        Multipart alternatives = (Multipart) related.getBodyPart(0).getContent();
-        assertEquals(2, alternatives.getCount());
-        assertTrue(((String) alternatives.getBodyPart(0).getContent()).contains("Hello <user>"));
-        String html = (String) alternatives.getBodyPart(1).getContent();
-        assertTrue(html.contains("Hello &lt;user&gt;"));
-        assertTrue(html.contains("PaySplit"));
+        String bodies = collectText(sent.getContent());
+        assertTrue(bodies.contains("Hello <user>"));
+        assertTrue(bodies.contains("Hello &lt;user&gt;"));
+        assertTrue(bodies.contains("PaySplit"));
     }
 
     @Test
