@@ -14,6 +14,7 @@ import java.util.UUID;
 public class AppUser {
     @Id private UUID id;
     @Column(name = "email", nullable = false, unique = true, length = 320) private String email;
+    @Column(name = "account_id", nullable = false, unique = true, length = 20, insertable = false, updatable = false) private String accountId;
     @Column(name = "password_hash", nullable = false, length = 255) private String passwordHash;
     @Column(name = "full_name", nullable = false, length = 120) private String fullName;
     @Column(name = "role", nullable = false, length = 20) private String role = "USER";
@@ -57,6 +58,7 @@ public class AppUser {
     @PreUpdate void onUpdate() { updatedAt = Instant.now(); }
     public UUID getId() { return id; }
     public String getEmail() { return email; }
+    public String getAccountId() { return accountId; }
     public String getPasswordHash() { return passwordHash; }
     public String getFullName() { return fullName; }
     public String getRole() { return role; }
