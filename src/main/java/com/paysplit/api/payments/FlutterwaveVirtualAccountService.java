@@ -101,7 +101,8 @@ public class FlutterwaveVirtualAccountService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Consent is required before sending an identity number to Flutterwave.");
         }
-        AppUser user = requireUser(email);
+        AppUser user = users.findByEmailIgnoreCaseForUpdate(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         if (!"NG".equalsIgnoreCase(user.getCountryCode())) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Permanent NGN collection accounts are currently available for Nigerian profiles only.");
