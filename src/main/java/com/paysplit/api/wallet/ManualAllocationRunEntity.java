@@ -28,6 +28,7 @@ public class ManualAllocationRunEntity {
         this.idempotencyKey = idempotencyKey; this.payloadFingerprint = fingerprint;
         this.status = "POSTED"; this.createdAt = Instant.now();
     }
+    public void markPendingTransfers() { this.status = "PENDING_TRANSFERS"; }
     public UUID getId() { return id; }
     public UUID getUserId() { return userId; }
     public UUID getWalletAccountId() { return walletAccountId; }
