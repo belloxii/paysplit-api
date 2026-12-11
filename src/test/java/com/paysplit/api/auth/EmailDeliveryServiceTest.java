@@ -43,9 +43,11 @@ class EmailDeliveryServiceTest {
         assertEquals("Verify your email", sent.getSubject());
         assertEquals("person@example.test", sent.getAllRecipients()[0].toString());
         assertTrue(sent.getFrom()[0].toString().contains("verified@example.test"));
-        Multipart multipart = (Multipart) sent.getContent();
-        assertTrue(((String) multipart.getBodyPart(0).getContent()).contains("Hello <user>"));
-        String html = (String) multipart.getBodyPart(1).getContent();
+        Multipart related = (Multipart) sent.getContent();
+        Multipart alternatives = (Multipart) related.getBodyPart(0).getContent();
+        assertEquals(2, alternatives.getCount());
+        assertTrue(((String) alternatives.getBodyPart(0).getContent()).contains("Hello <user>"));
+        String html = (String) alternatives.getBodyPart(1).getContent();
         assertTrue(html.contains("Hello &lt;user&gt;"));
         assertTrue(html.contains("PaySplit"));
     }
