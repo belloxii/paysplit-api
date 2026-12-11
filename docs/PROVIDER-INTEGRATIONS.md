@@ -104,6 +104,7 @@ The current implementation uses Flutterwave v3 transfer endpoints. Configure and
 Automatic allocation is posted when a Flutterwave collection is verified. The user can also call `POST /api/v1/wallets/allocations` with an amount and `Idempotency-Key` to execute the same enabled rules against existing Available wallet funds. Only allocated amounts are moved to savings buckets; any remainder stays in Available.
 
 `GET /api/v1/wallets/statement?from=YYYY-MM-DD&to=YYYY-MM-DD` returns a date-bounded CSV of the authenticated user's wallet ledger entries. The range is limited to 366 days.
+- `GET /api/v1/wallets/statement.pdf?from=YYYY-MM-DD&to=YYYY-MM-DD` returns a date-bounded PDF statement for the same authenticated ledger entries. Both formats enforce a maximum 366-day range and reject future dates.
 
 ## In-app notifications
 
