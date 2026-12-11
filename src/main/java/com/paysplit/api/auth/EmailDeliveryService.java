@@ -84,7 +84,7 @@ public class EmailDeliveryService {
         try {
             JavaMailSender mailer = sender.getIfAvailable();
             MimeMessage message = mailer.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, "UTF-8");
+            MimeMessageHelper helper = new MimeMessageHelper(message, MimeMessageHelper.MULTIPART_MODE_MIXED_RELATED, "UTF-8");
             helper.setFrom(from, fromName);
             helper.setTo(recipient);
             helper.setSubject(subject);
