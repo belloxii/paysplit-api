@@ -50,6 +50,9 @@ curl http://localhost:8080/api/v1/health
 | `FLW_SECRET_KEY` | Server-side Flutterwave secret key |
 | `FLW_WEBHOOK_SECRET_HASH` | Flutterwave `verif-hash` shared secret |
 | `FLW_REDIRECT_URL` | Frontend checkout return URL |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | SMTP relay host, port and credentials |
+| `MAIL_FROM`, `MAIL_FROM_NAME` | Verified sender address and display name |
+| `MAIL_SMTP_AUTH`, `MAIL_SMTP_STARTTLS`, `MAIL_SMTP_SSL_ENABLE` | SMTP authentication and TLS mode |
 | `DOJAH_WIDGET_ID` | Published Dojah EasyOnboard widget ID |
 | `DOJAH_APP_ID` | Dojah public App ID |
 | `DOJAH_PUBLIC_KEY` | Dojah public widget key |
@@ -78,6 +81,7 @@ All private routes require a bearer token returned by registration or login. All
 | POST | `/api/v1/payments/flutterwave/checkout` | Create hosted NGN checkout; requires `Idempotency-Key` |
 | GET | `/api/v1/payments/flutterwave/verify` | Verify checkout directly with Flutterwave |
 | POST | `/api/v1/virtual-accounts` | Create a temporary dynamic NGN collection account |
+| POST | `/api/v1/virtual-accounts/permanent` | Provision one reusable static NGN salary collection account after approved KYC and explicit BVN/NIN consent |
 | GET | `/api/v1/virtual-accounts` | List the user's collection accounts |
 | POST | `/api/v1/kyc/sessions` | Start or resume Dojah EasyOnboard |
 | GET | `/api/v1/kyc/sessions/current` | Get the latest KYC decision |
@@ -105,13 +109,13 @@ All private routes require a bearer token returned by registration or login. All
 - Simulated deposits never credit wallets. Automatic allocations run when a verified deposit is posted; users can also execute a manual split from Available funds.
 - Beneficiaries can only be created after an APPROVED Dojah session. Account numbers are encrypted at rest with AES-256-GCM and are masked in API responses.
 - Transfers require approved KYC and sufficient wallet funds. Funds are reserved before the provider call. Flutterwave transfer webhooks are verified server-to-server; failed transfers are refunded idempotently. Ambiguous responses remain reserved for reconciliation.
-- In-app notifications are generated for verified deposits, KYC decisions and payout transfer outcomes. Email/SMS delivery is not connected.
+- In-app notifications are generated for verified deposits, KYC decisions and payout transfer outcomes. SMTP email delivery is supported for account-action emails and opted-in email notifications; SMTP credentials must be configured. SMS delivery is not connected.
 - KYC widget callbacks are not authoritative. The backend validates the signed raw-body webhook and checks the completed result and verification-step statuses.
 - Raw KYC webhook payloads are not persisted.
 
 ## Important sandbox limitations
 
-The provider integration code is present, but successful live sandbox round trips still require account-specific Flutterwave and Dojah credentials, a published Dojah widget, and configured webhook subscriptions. Dynamic virtual accounts are temporary (one-hour default), not permanent static accounts. No production provider keys are included in this repository.
+The provider integration code is present, but successful sandbox round trips still require account-specific Flutterwave and Dojah credentials, a published Dojah widget, configured webhook subscriptions, and SMTP relay credentials. Dynamic virtual accounts remain temporary (one-hour default); a separate permanent static NGN account is available for salary collection after approved KYC and explicit consent. Confirm that static NGN accounts are enabled for the Flutterwave merchant before relying on the feature. No production provider keys are included in this repository.
 
 Do not enable live funds until provider sandbox tests, duplicate/retry tests, webhook reconciliation, transfer reversal handling, security review, compliance checks and deployment controls are complete.
 
@@ -155,6 +159,6 @@ The account/settings endpoints are authenticated and scoped to the bearer-token 
 
 Password changes update the account's password-change timestamp. JWTs include a signed millisecond-precision issue-time claim; the authentication filter rejects tokens issued before the latest password change, revoking all existing sessions. Users must sign in again after changing their password.
 
-Notification email/SMS preferences are stored but do not imply that delivery providers are configured. The current notification delivery implementation remains in-app only. Email verification/password-reset delivery, MFA and individual device/session management are not provided by these endpoints.
+Notification preferences are stored per user. SMTP email delivery is implemented through the configured relay for account verification, password reset and opted-in notification messages; actual delivery requires valid SMTP environment settings and provider acceptance. SMS delivery, MFA and individual device/session management are not currently implemented.
 
 Allocation rules already support full updates through `PUT /api/v1/rules/{id}`; use the `enabled` field to pause or reactivate a rule. Salary schedule notes are persisted by `PUT /api/v1/salary-schedule`. Wallet statements support a caller-selected `from` and `to` date range (maximum 366 days) through `GET /api/v1/wallets/statement`.
