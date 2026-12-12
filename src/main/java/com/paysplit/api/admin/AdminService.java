@@ -508,7 +508,8 @@ public class AdminService {
         }
     }
 
-    public record AdminAccess(boolean allowed) {}\n    public record Overview(long totalUsers, long approvedUsers, long unverifiedUsers,
+    public record AdminAccess(boolean allowed) {}
+    public record Overview(long totalUsers, long approvedUsers, long unverifiedUsers,
             long pendingVerification, long successfulDeposits, long verifiedSalaryTotalMinor,
             long salaryRecipients, long pendingTransfers, long failedTransfers) {}
     public record UserSummary(UUID id, String fullName, String email, Instant createdAt,
