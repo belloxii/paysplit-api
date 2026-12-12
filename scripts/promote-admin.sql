@@ -16,7 +16,8 @@ BEGIN
     UPDATE app_user
        SET role = 'ADMIN',
            updated_at = NOW()
-     WHERE lower(email) = lower(target_email);
+     WHERE lower(email) = lower(target_email)
+       AND email_verified = TRUE;
 
     GET DIAGNOSTICS updated_count = ROW_COUNT;
     IF updated_count <> 1 THEN
