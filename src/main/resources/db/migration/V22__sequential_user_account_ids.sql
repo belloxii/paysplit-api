@@ -14,7 +14,7 @@ WHERE users.id = numbered_users.id;
 
 SELECT setval(
     'app_user_account_id_seq',
-    COALESCE((SELECT COUNT(*) FROM app_user), 1),
+    GREATEST(COALESCE((SELECT COUNT(*) FROM app_user), 0), 1),
     EXISTS (SELECT 1 FROM app_user)
 );
 
