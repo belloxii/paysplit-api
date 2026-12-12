@@ -122,7 +122,7 @@ public class UserDataExportService {
     public record ProfileExport(UUID id, String accountId, String fullName, String email, String phone,
             String countryCode, String currency, String employerName, boolean emailVerified, Instant createdAt) {}
     public record KycExport(String referenceId, String status, Instant createdAt, Instant completedAt,
-            Instant reviewedAt, UUID reviewedBy, String reviewReason, String providerStatus, Boolean providerOverallStatus,
+            Instant reviewedAt, UUID reviewedBy, String reviewReason, String providerStatus, String idType, Boolean providerOverallStatus,
             Boolean amlStatus, Boolean identityChecksPassed, Boolean livenessPassed) {}
     public record SalaryExport(String frequency, java.time.LocalDate nextPayDate,
             Long expectedAmountMinor, boolean active, String notes, Instant createdAt, Instant updatedAt) {}
