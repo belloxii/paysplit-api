@@ -41,6 +41,7 @@ public class PaymentIntentEntity {
         this.payloadFingerprint = payloadFingerprint;
         this.amountMinor = amountMinor;
         this.currency = currency;
+        this.adminInitiatedBy = adminInitiatedBy;
         this.status = "INITIATED";
         this.createdAt = Instant.now();
         this.updatedAt = this.createdAt;
