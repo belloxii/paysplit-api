@@ -20,4 +20,23 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     boolean existsByEmailIgnoreCase(String email);
     Page<AppUser> findByEmailContainingIgnoreCaseOrFullNameContainingIgnoreCase(
             String email, String fullName, Pageable pageable);
+
+    @Query("""
+            select u from AppUser u
+            where (:query = '' or lower(u.email) like lower(concat('%', :query, '%'))
+                   or lower(u.fullName) like lower(concat('%', :query, '%')))
+              and (:status = '' or
+                   (:status = 'VERIFIED' and exists (
+                       select k.id from KycSessionEntity k where k.userId = u.id
+                         and k.status = 'APPROVED'
+                         and k.createdAt = (select max(k2.createdAt) from KycSessionEntity k2 where k2.userId = u.id)))
+                   or (:status = 'UNVERIFIED' and not exists (
+                       select k.id from KycSessionEntity k where k.userId = u.id
+                         and k.status = 'APPROVED'
+                         and k.createdAt = (select max(k2.createdAt) from KycSessionEntity k2 where k2.userId = u.id))))
+            order by u.createdAt desc
+            """)
+    Page<AppUser> searchAdminDirectory(@Param("query") String query,
+            @Param("status") String status, Pageable pageable);
+
 }
