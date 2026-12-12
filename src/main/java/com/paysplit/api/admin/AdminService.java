@@ -120,14 +120,16 @@ public class AdminService {
     }
 
     @Transactional(readOnly = true)
-    public UserPage users(String adminEmail, String query, int page, int size) {
+    public UserPage users(String adminEmail, String query, String status, int page, int size) {
         requireAdmin(adminEmail);
         validatePage(page, size);
-        PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        PageRequest pageable = PageRequest.of(page, size);
         String term = query == null ? "" : query.trim();
-        Page<AppUser> result = term.isBlank()
-                ? users.findAll(pageable)
-                : users.findByEmailContainingIgnoreCaseOrFullNameContainingIgnoreCase(term, term, pageable);
+        String filter = status == null ? "" : status.trim().toUpperCase();
+        if (!filter.isBlank() && !List.of("VERIFIED", "UNVERIFIED").contains(filter)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Status must be VERIFIED or UNVERIFIED.");
+        }
+        Page<AppUser> result = users.searchAdminDirectory(term, filter, pageable);
         List<UserSummary> content = result.getContent().stream().map(this::summary).toList();
         return new UserPage(content, result.getNumber(), result.getSize(),
                 result.getTotalElements(), result.getTotalPages());
