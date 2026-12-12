@@ -142,8 +142,6 @@ public class DepositService {
                         "totalAllocatedMinor", run.getTotalAllocatedMinor(),
                         "remainingMinor", run.getRemainingMinor(),
                         "skippedRuleCount", preview.skippedRules().size(),
-                        "kycStatus", kycStatus,
-                        "splitDeferredDueToKyc", !kycApproved,
                         "skippedRules", preview.skippedRules().stream().map(skipped -> Map.of(
                                 "ruleId", skipped.ruleId(), "name", skipped.name(),
                                 "requestedAmountMinor", skipped.requestedAmountMinor(),
@@ -271,6 +269,8 @@ public class DepositService {
                         "totalAllocatedMinor", run.getTotalAllocatedMinor(),
                         "remainingMinor", run.getRemainingMinor(),
                         "skippedRuleCount", preview.skippedRules().size(),
+                        "kycStatus", kycStatus,
+                        "splitDeferredDueToKyc", !kycApproved,
                         "skippedRules", preview.skippedRules().stream().map(skipped -> Map.of(
                                 "ruleId", skipped.ruleId(), "name", skipped.name(),
                                 "requestedAmountMinor", skipped.requestedAmountMinor(),
