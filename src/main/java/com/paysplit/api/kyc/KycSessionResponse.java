@@ -5,10 +5,11 @@ import java.util.UUID;
 
 public record KycSessionResponse(
         UUID id, String referenceId, String status, Instant createdAt,
-        String widgetId, String appId, String publicKey) {
+        String widgetId, String appId, String publicKey, boolean ninCaptured) {
     public static KycSessionResponse from(KycSessionEntity entity,
             String widgetId, String appId, String publicKey) {
         return new KycSessionResponse(entity.getId(), entity.getReferenceId(),
-                entity.getStatus(), entity.getCreatedAt(), widgetId, appId, publicKey);
+                entity.getStatus(), entity.getCreatedAt(), widgetId, appId, publicKey,
+                entity.getEncryptedNin() != null && !entity.getEncryptedNin().isBlank());
     }
 }
