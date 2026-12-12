@@ -137,7 +137,10 @@ public class AdminService {
         KycSessionEntity latestKyc = kyc.findFirstByUserIdOrderByCreatedAtDesc(userId).orElse(null);
         KycReviewSummary kycReview = latestKyc == null ? null : new KycReviewSummary(
                 latestKyc.getReferenceId(), latestKyc.getStatus(), latestKyc.getCompletedAt(),
-                latestKyc.getReviewedAt(), latestKyc.getReviewReason());
+                latestKyc.getReviewedAt(), latestKyc.getReviewedBy(), latestKyc.getReviewReason(),
+                latestKyc.getProviderStatus(), latestKyc.getProviderOverallStatus(),
+                latestKyc.getAmlStatus(), latestKyc.getIdentityChecksPassed(),
+                latestKyc.getLivenessPassed());
         List<SplitRunSummary> splitRuns = recentDeposits.stream().map(deposit -> {
             AllocationRunEntity run = allocationRuns.findByDepositId(deposit.id()).orElse(null);
             if (run == null) return null;
