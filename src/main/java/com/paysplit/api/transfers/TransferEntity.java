@@ -53,4 +53,5 @@ public class TransferEntity {
     public String getStatus() { return status; }
     public String getNarration() { return narration; }
     public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
 }
