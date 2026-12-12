@@ -99,6 +99,32 @@ public class AdminService {
         return new UserDetail(summary(user), recentDeposits, recentTransfers, walletSummaries);
     }
 
+
+    @Transactional
+    public PaymentIntentResponse initiateSalaryPayIn(String adminEmail, UUID targetUserId,
+            String idempotencyKey, long amountMinor) {
+        AppUser adminUser = requireAdmin(adminEmail);
+        users.findById(targetUserId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found."));
+        String kycStatus = kyc.findFirstByUserIdOrderByCreatedAtDesc(targetUserId)
+                .map(session -> session.getStatus()).orElse("NOT_STARTED");
+        if (!"APPROVED".equals(kycStatus)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Only users with approved KYC are eligible for an administrator salary test pay-in.");
+        }
+        var salaryAccount = virtualAccounts.findFirstByUserIdAndAccountTypeOrderByCreatedAtDesc(targetUserId, "STATIC")
+                .filter(account -> "ACTIVE".equalsIgnoreCase(account.getStatus()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "The selected user does not have an active salary collection account."));
+        PaymentIntentResponse created = flutterwave.createAdminSalaryPayIn(adminEmail, targetUserId,
+                idempotencyKey, new com.paysplit.api.payments.CreateFlutterwaveCheckoutRequest(amountMinor));
+        audit.record(adminUser.getId(), "PAYMENT_INTENT", created.id(), "ADMIN_SALARY_PAYIN_INITIATED",
+                Map.of("targetUserId", targetUserId.toString(), "amountMinor", amountMinor,
+                        "txRef", created.txRef(), "salaryAccountBank", salaryAccount.getBankName(),
+                        "environment", "TEST"));
+        return created;
+    }
+
     @Transactional(readOnly = true)
     public PaymentIntentPage paymentOperations(String adminEmail, String status, int page, int size) {
         requireAdmin(adminEmail);
@@ -176,8 +202,12 @@ public class AdminService {
     }
 
     private AppUser requireAdmin(String email) {
-        return users.findByEmailIgnoreCase(email)
+        AppUser user = users.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        if (!"ADMIN".equalsIgnoreCase(user.getRole())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Administrator access is required.");
+        }
+        return user;
     }
 
     private void validatePage(int page, int size) {
