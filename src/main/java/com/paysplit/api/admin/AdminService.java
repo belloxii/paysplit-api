@@ -110,21 +110,57 @@ public class AdminService {
 
 
     @Transactional(readOnly = true)
-    public RecentSalaryPaymentPage recentSalaryDeposits(String adminEmail, int page, int size) {
+    public RecentSalaryPaymentPage salaryDeposits(String adminEmail, String query, String status,
+            LocalDate from, LocalDate to, int page, int size) {
         requireAdmin(adminEmail);
         validatePage(page, size);
-        Page<DepositEntity> result = deposits.findAllBySourceAndStatusOrderByReceivedAtDesc(
-                "FLUTTERWAVE", "SUCCESSFUL", PageRequest.of(page, size));
+        String term = query == null ? "" : query.trim();
+        String filter = status == null ? "" : status.trim().toUpperCase();
+        if (term.length() > 120 || (!filter.isBlank()
+                && !List.of("SUCCESSFUL", "PENDING", "FAILED", "REVERSED").contains(filter))
+                || ((from == null) != (to == null))
+                || (from != null && (from.isAfter(to) || from.plusDays(366).isBefore(to)))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Invalid salary transaction search, status or date range.");
+        }
+        Instant fromInstant = from == null ? null : from.atStartOfDay(ZoneId.of("Africa/Lagos")).toInstant();
+        Instant toInstant = to == null ? null : to.plusDays(1).atStartOfDay(ZoneId.of("Africa/Lagos")).toInstant();
+        Page<DepositEntity> result = deposits.searchAdminSalaryDeposits(filter, term,
+                fromInstant, toInstant, PageRequest.of(page, size));
         List<RecentSalaryPayment> content = result.getContent().stream().map(deposit -> {
             AppUser user = users.findById(deposit.getUserId()).orElse(null);
             return new RecentSalaryPayment(deposit.getId(), deposit.getUserId(),
                     user == null ? "Unknown user" : user.getFullName(),
-                    user == null ? "" : user.getEmail(),
-                    deposit.getExternalReference(), deposit.getStatus(), deposit.getAmountMinor(),
-                    deposit.getCurrency(), deposit.getReceivedAt());
+                    user == null ? "" : user.getEmail(), deposit.getExternalReference(),
+                    deposit.getStatus(), deposit.getAmountMinor(), deposit.getCurrency(), deposit.getReceivedAt());
         }).toList();
         return new RecentSalaryPaymentPage(content, result.getNumber(), result.getSize(),
                 result.getTotalElements(), result.getTotalPages());
+    }
+
+    @Transactional
+    public SalaryDepositDetail salaryDepositDetail(String adminEmail, UUID depositId) {
+        AppUser adminUser = requireAdmin(adminEmail);
+        DepositEntity deposit = deposits.findById(depositId)
+                .filter(item -> "FLUTTERWAVE".equalsIgnoreCase(item.getSource()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Salary transaction not found."));
+        AppUser user = users.findById(deposit.getUserId()).orElse(null);
+        audit.record(adminUser.getId(), "DEPOSIT", deposit.getId(), "ADMIN_SALARY_DEPOSIT_VIEWED",
+                Map.of("targetUserId", deposit.getUserId().toString()));
+        AllocationRunEntity run = allocationRuns.findByDepositId(deposit.getId()).orElse(null);
+        List<AllocationSummary> allocations = run == null ? List.of()
+                : allocationEntries.findAllByAllocationRunIdOrderByCreatedAtAsc(run.getId()).stream()
+                    .map(entry -> new AllocationSummary(entry.getRuleId(), entry.getDestinationName(),
+                            entry.getDestinationType(), entry.getAmountMinor(), entry.getCurrency(),
+                            entry.getStatus(), entry.getTransferId())).toList();
+        RecentSalaryPayment payment = new RecentSalaryPayment(deposit.getId(), deposit.getUserId(),
+                user == null ? "Unknown user" : user.getFullName(),
+                user == null ? "" : user.getEmail(), deposit.getExternalReference(),
+                deposit.getStatus(), deposit.getAmountMinor(), deposit.getCurrency(), deposit.getReceivedAt());
+        return new SalaryDepositDetail(payment, run == null ? 0L : run.getTotalAllocatedMinor(),
+                run == null ? deposit.getAmountMinor() : run.getRemainingMinor(),
+                run == null ? "NOT_PROCESSED" : run.getStatus(), allocations, skippedRules(deposit.getId()));
     }
 
     @Transactional(readOnly = true)
@@ -446,6 +482,9 @@ public class AdminService {
             String payId, String status, long amountMinor, String currency, Instant receivedAt) {}
     public record RecentSalaryPaymentPage(List<RecentSalaryPayment> content, int page, int size,
             long totalElements, int totalPages) {}
+    public record SalaryDepositDetail(RecentSalaryPayment payment, long allocatedMinor,
+            long remainingMinor, String splitStatus, List<AllocationSummary> allocations,
+            List<SkippedRuleSummary> skippedRules) {}
     public record UserPage(List<UserSummary> content, int page, int size,
             long totalElements, int totalPages) {}
     public record DepositSummary(UUID id, String externalReference, long amountMinor, String currency, String source,
