@@ -82,13 +82,45 @@ public class DojahKycService {
             case "completed" -> nextStatus = passesAllChecks(payload) ? "APPROVED" : "NEEDS_REVIEW";
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported Dojah verification status.");
         }
-        if (!isTerminal(session.getStatus()) && !session.getStatus().equals(nextStatus)) {
-            session.updateStatus(nextStatus);
-            notifications.create(session.getUserId(), "KYC", "Identity verification update",
-                    "Your Dojah verification status is now " + nextStatus.replace("_", " ").toLowerCase() + ".");
-            auditEvents.record(session.getUserId(), "KYC", session.getId(), "KYC_STATUS_UPDATED",
-                    java.util.Map.of("provider", "DOJAH", "status", nextStatus));
+        if (!isTerminal(session.getStatus())) {
+            Boolean overallStatus = booleanValue(payload.path("status"));
+            Boolean amlStatus = booleanValue(payload.path("aml").path("status"));
+            Boolean identityChecksPassed = identityChecksPassed(payload.path("data"));
+            Boolean livenessPassed = booleanValue(payload.path("data").path("selfie").path("status"));
+            session.updateProviderSummary(providerStatus, overallStatus, amlStatus,
+                    identityChecksPassed, livenessPassed);
+            if (!session.getStatus().equals(nextStatus)) {
+                session.updateStatus(nextStatus);
+                notifications.create(session.getUserId(), "KYC", "Identity verification update",
+                        "Your Dojah verification status is now " + nextStatus.replace("_", " ").toLowerCase() + ".");
+                auditEvents.record(session.getUserId(), "KYC", session.getId(), "KYC_STATUS_UPDATED",
+                        java.util.Map.of("provider", "DOJAH", "status", nextStatus,
+                                "providerStatus", providerStatus,
+                                "overallStatus", String.valueOf(overallStatus),
+                                "amlStatus", String.valueOf(amlStatus),
+                                "identityChecksPassed", String.valueOf(identityChecksPassed),
+                                "livenessPassed", String.valueOf(livenessPassed)));
+            }
         }
+    }
+
+
+    private Boolean booleanValue(JsonNode node) {
+        return node != null && node.isBoolean() ? node.asBoolean() : null;
+    }
+
+    private Boolean identityChecksPassed(JsonNode data) {
+        if (data == null || !data.isObject() || data.isEmpty()) return false;
+        boolean foundIdentityCheck = false;
+        var fields = data.fields();
+        while (fields.hasNext()) {
+            var field = fields.next();
+            if ("selfie".equals(field.getKey())) continue;
+            foundIdentityCheck = true;
+            JsonNode status = field.getValue().path("status");
+            if (!status.isBoolean() || !status.asBoolean()) return false;
+        }
+        return foundIdentityCheck;
     }
 
     /**
