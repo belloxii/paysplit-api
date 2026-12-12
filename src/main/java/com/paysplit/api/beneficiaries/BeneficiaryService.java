@@ -2,6 +2,7 @@ package com.paysplit.api.beneficiaries;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.paysplit.api.audit.AuditEventService;
+import com.paysplit.api.deposits.AllocationEntryRepository;
 import com.paysplit.api.common.PageResponse;
 import com.paysplit.api.rules.AllocationRuleEntity;
 import com.paysplit.api.rules.AllocationRuleRepository;
@@ -30,17 +31,19 @@ public class BeneficiaryService {
     private final AuditEventService auditEvents;
     private final AllocationRuleRepository rules;
     private final TransferRepository transfers;
+    private final AllocationEntryRepository allocationEntries;
     private final RestClient client;
     private final String secretKey;
 
     public BeneficiaryService(AppUserRepository users, BeneficiaryRepository beneficiaries,
             BeneficiaryDataCrypto crypto, AuditEventService auditEvents,
             AllocationRuleRepository rules, TransferRepository transfers,
-            RestClient.Builder builder,
+            AllocationEntryRepository allocationEntries, RestClient.Builder builder,
             @Value("${app.flutterwave.base-url:https://api.flutterwave.com/v3}") String baseUrl,
             @Value("${app.flutterwave.secret-key:}") String secretKey) {
         this.users = users; this.beneficiaries = beneficiaries; this.crypto = crypto;
         this.auditEvents = auditEvents; this.rules = rules; this.transfers = transfers;
+        this.allocationEntries = allocationEntries;
         this.client = builder.baseUrl(baseUrl).build(); this.secretKey = secretKey;
     }
 
@@ -184,6 +187,11 @@ public class BeneficiaryService {
                 List.of("INITIATED", "PENDING", "PENDING_REVIEW"))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "This beneficiary has a pending transfer. Wait for reconciliation before removing it.");
+        }
+        if (allocationEntries.existsByDestinationTypeAndDestinationReferenceAndStatusIn(
+                "BENEFICIARY", beneficiaryId.toString(), List.of("PLANNED", "PENDING_TRANSFER", "PROCESSING"))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This beneficiary has a queued split payout. Wait for it to finish before removing it.");
         }
         beneficiary.archive();
         auditEvents.record(user.getId(), "BENEFICIARY", beneficiaryId, "BENEFICIARY_ARCHIVED",

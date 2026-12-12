@@ -19,6 +19,9 @@ public interface AllocationEntryRepository extends JpaRepository<AllocationEntry
 
     Optional<AllocationEntryEntity> findByTransferId(UUID transferId);
 
+    boolean existsByDestinationTypeAndDestinationReferenceAndStatusIn(
+            String destinationType, String destinationReference, List<String> statuses);
+
     @Modifying
     @Query("update AllocationEntryEntity e set e.status = 'PROCESSING', e.updatedAt = CURRENT_TIMESTAMP "
             + "where e.id = :id and e.status = 'PENDING_TRANSFER'")
