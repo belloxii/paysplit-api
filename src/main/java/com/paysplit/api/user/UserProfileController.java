@@ -13,7 +13,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/profile")
 public class UserProfileController {
     private final UserProfileService profiles;
-    public UserProfileController(UserProfileService profiles) { this.profiles = profiles; }
+    private final UserDataExportService dataExports;
+    public UserProfileController(UserProfileService profiles, UserDataExportService dataExports) {
+        this.profiles = profiles;
+        this.dataExports = dataExports;
+    }
+    @GetMapping("/export")
+    public UserDataExportService.UserDataExport export(@AuthenticationPrincipal UserDetails principal) {
+        return dataExports.export(principal.getUsername());
+    }
     @GetMapping
     public UserProfileResponse get(@AuthenticationPrincipal UserDetails principal) {
         return profiles.get(principal.getUsername());
