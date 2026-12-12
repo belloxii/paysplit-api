@@ -247,6 +247,31 @@ public class AdminService {
     }
 
 
+    @Transactional(readOnly = true)
+    public WalletActivityPage userWalletActivity(String adminEmail, UUID userId,
+            String query, String entryType, int page, int size) {
+        requireAdmin(adminEmail);
+        if (!users.existsById(userId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found.");
+        }
+        validatePage(page, size);
+        String term = query == null ? "" : query.trim();
+        String type = entryType == null ? "" : entryType.trim().toUpperCase();
+        if (term.length() > 120 || (!type.isBlank() && !List.of("CREDIT", "DEBIT").contains(type))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid wallet activity filter.");
+        }
+        Page<com.paysplit.api.wallet.WalletLedgerEntryEntity> result = walletLedger.searchAdminUserActivity(
+                userId, type, term, PageRequest.of(page, size));
+        List<WalletActivitySummary> content = result.getContent().stream().map(entry -> {
+            String walletName = wallets.findByIdAndUserId(entry.getWalletAccountId(), userId)
+                    .map(account -> account.getName()).orElse("Wallet");
+            return new WalletActivitySummary(entry.getId(), walletName, entry.getEntryType(),
+                    entry.getAmountMinor(), entry.getReferenceType(), entry.getDescription(), entry.getCreatedAt());
+        }).toList();
+        return new WalletActivityPage(content, result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages());
+    }
+
     @Transactional
     public PaymentIntentResponse initiateSalaryPayIn(String adminEmail, UUID targetUserId,
             String idempotencyKey, long amountMinor) {
@@ -495,6 +520,8 @@ public class AdminService {
             String category, Long targetMinor, String description) {}
     public record WalletActivitySummary(UUID id, String walletName, String entryType, long amountMinor,
             String referenceType, String description, Instant createdAt) {}
+    public record WalletActivityPage(List<WalletActivitySummary> content, int page, int size,
+            long totalElements, int totalPages) {}
     public record SalaryAccountSummary(String bankName, String maskedAccountNumber, String status) {}
     public record BeneficiarySummary(UUID id, String accountName, String bankName,
             String maskedAccountNumber, String category, LocalDate nextSplitDate, Instant createdAt) {}
