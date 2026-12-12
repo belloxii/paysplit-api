@@ -105,9 +105,10 @@ public class AdminController {
     public AdminService.UserPage users(
             @AuthenticationPrincipal UserDetails principal,
             @RequestParam(defaultValue = "") String query,
+            @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return admin.users(principal.getUsername(), query, page, size);
+        return admin.users(principal.getUsername(), query, status, page, size);
     }
 
     @GetMapping("/users/{userId}")
