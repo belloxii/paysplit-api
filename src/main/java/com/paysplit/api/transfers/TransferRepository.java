@@ -15,11 +15,12 @@ import org.springframework.data.repository.query.Param;
 public interface TransferRepository extends JpaRepository<TransferEntity, UUID> {
     Optional<TransferEntity> findByUserIdAndIdempotencyKey(UUID userId, String idempotencyKey);
 
+    // A webhook and a scheduled/manual reconciliation may verify the same transfer
+    // concurrently. Serialize status transitions and their corresponding ledger refunds.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from TransferEntity t where t.reference = :reference")
-    Optional<TransferEntity> findByReferenceForUpdate(@Param("reference") String reference);
+    Optional<TransferEntity> findByReference(@Param("reference") String reference);
 
-    Optional<TransferEntity> findByReference(String reference);
     List<TransferEntity> findAllByUserIdOrderByCreatedAtDesc(UUID userId);
     org.springframework.data.domain.Page<TransferEntity> findAllByUserIdAndBeneficiaryIdOrderByCreatedAtDesc(
             UUID userId, UUID beneficiaryId, Pageable pageable);
