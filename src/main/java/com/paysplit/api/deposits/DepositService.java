@@ -194,6 +194,16 @@ public class DepositService {
      */
     @Transactional
     public DepositResponse recordFlutterwaveDeposit(String email, String txRef, long amountMinor) {
+        return recordVerifiedProviderDeposit(email, txRef, amountMinor, "FLUTTERWAVE", false);
+    }
+
+    @Transactional
+    public DepositResponse recordAdminTestSalaryPayIn(String email, String txRef, long amountMinor) {
+        return recordVerifiedProviderDeposit(email, txRef, amountMinor, "FLUTTERWAVE_ADMIN_TEST", true);
+    }
+
+    private DepositResponse recordVerifiedProviderDeposit(String email, String txRef, long amountMinor,
+            String source, boolean adminTest) {
         AppUser user = requireUser(email);
         if (txRef == null || txRef.isBlank() || amountMinor <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Verified payment details are invalid.");
@@ -225,7 +235,7 @@ public class DepositService {
         }
 
         DepositEntity deposit = deposits.save(new DepositEntity(
-                user.getId(), amountMinor, "NGN", "FLUTTERWAVE", txRef.trim(),
+                user.getId(), amountMinor, "NGN", source, txRef.trim(),
                 key, fingerprint, "SUCCESSFUL"));
         AllocationRunEntity run = runs.save(new AllocationRunEntity(
                 deposit.getId(), user.getId(), preview.totalAllocatedMinor(),
