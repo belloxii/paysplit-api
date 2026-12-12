@@ -99,7 +99,7 @@ All private routes require a bearer token returned by registration or login. All
 | GET | `/api/v1/kyc/sessions/current` | Get the latest KYC decision |
 | GET | `/api/v1/beneficiaries/banks` | Retrieve Nigerian bank directory |
 | POST | `/api/v1/beneficiaries/resolve` | Resolve bank account name |
-| GET/POST | `/api/v1/beneficiaries` | List or create KYC-approved beneficiaries |
+| GET/POST | `/api/v1/beneficiaries` | List or create KYC-approved beneficiaries; create accepts an optional `category` (FAMILY, BILLS, SAVINGS, EDUCATION, HEALTH, BUSINESS or OTHER) |
 | GET | `/api/v1/wallets` | List Available and Savings wallet balances |
 | GET | `/api/v1/wallets/statement` | Download a date-bounded CSV wallet statement |
 | GET | `/api/v1/wallets/statement.pdf` | Download a date-bounded PDF wallet statement |
