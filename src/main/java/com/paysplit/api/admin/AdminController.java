@@ -23,8 +23,9 @@ public class AdminController {
     private final AdminService admin;
     private final AdminKycReviewService kycReviews;
 
-    public AdminController(AdminService admin) {
+    public AdminController(AdminService admin, AdminKycReviewService kycReviews) {
         this.admin = admin;
+        this.kycReviews = kycReviews;
     }
 
 
