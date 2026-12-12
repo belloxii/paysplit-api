@@ -22,6 +22,18 @@ public interface AllocationEntryRepository extends JpaRepository<AllocationEntry
     boolean existsByDestinationTypeAndDestinationReferenceAndStatusIn(
             String destinationType, String destinationReference, List<String> statuses);
 
+    @Query("""
+            select coalesce(sum(e.amountMinor), 0)
+            from AllocationEntryEntity e
+            join AllocationRunEntity r on r.id = e.allocationRunId
+            where e.ruleId = :ruleId and r.depositId is not null
+              and e.createdAt >= :from and e.createdAt < :to
+              and e.status in :statuses
+            """)
+    long sumAutomaticAllocatedForRule(@Param("ruleId") UUID ruleId,
+            @Param("from") Instant from, @Param("to") Instant to,
+            @Param("statuses") List<String> statuses);
+
     @Modifying
     @Query("update AllocationEntryEntity e set e.status = 'PROCESSING', e.updatedAt = CURRENT_TIMESTAMP "
             + "where e.id = :id and e.status = 'PENDING_TRANSFER'")

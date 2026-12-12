@@ -14,9 +14,14 @@ public record AllocationRuleResponse(
         boolean enabled,
         String destinationType,
         String destinationReference,
-        Instant createdAt
+        Instant createdAt,
+        long allocatedThisMonthMinor
 ) {
     static AllocationRuleResponse from(AllocationRuleEntity rule) {
+        return from(rule, 0L);
+    }
+
+    static AllocationRuleResponse from(AllocationRuleEntity rule, long allocatedThisMonthMinor) {
         return new AllocationRuleResponse(
                 rule.getId(),
                 rule.getName(),
@@ -27,7 +32,8 @@ public record AllocationRuleResponse(
                 rule.isEnabled(),
                 rule.getDestinationType(),
                 rule.getDestinationReference(),
-                rule.getCreatedAt()
+                rule.getCreatedAt(),
+                allocatedThisMonthMinor
         );
     }
 }

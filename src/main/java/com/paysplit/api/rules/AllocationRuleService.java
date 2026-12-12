@@ -1,6 +1,7 @@
 package com.paysplit.api.rules;
 
 import com.paysplit.api.audit.AuditEventService;
+import com.paysplit.api.deposits.AllocationEntryRepository;
 import com.paysplit.api.beneficiaries.BeneficiaryRepository;
 import com.paysplit.api.allocation.AllocationCalculator;
 import com.paysplit.api.allocation.AllocationPreview;
@@ -11,6 +12,10 @@ import com.paysplit.api.user.AppUserRepository;
 import com.paysplit.api.kyc.KycSessionRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import com.paysplit.api.wallet.SavingsWalletMetadataRepository;
+import com.paysplit.api.wallet.ManualAllocationEntryRepository;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -29,6 +34,8 @@ public class AllocationRuleService {
     private final AllocationCalculator calculator;
     private final AuditEventService auditEvents;
     private final KycSessionRepository kycSessions;
+    private final AllocationEntryRepository allocationEntries;
+    private final ManualAllocationEntryRepository manualAllocationEntries;
 
     public AllocationRuleService(AllocationRuleRepository rules, BeneficiaryRepository beneficiaries,
             SavingsWalletMetadataRepository savingsWallets, AppUserRepository users,
@@ -36,20 +43,39 @@ public class AllocationRuleService {
         this(rules, beneficiaries, savingsWallets, users, calculator, auditEvents, null);
     }
 
-    @Autowired
     public AllocationRuleService(AllocationRuleRepository rules, BeneficiaryRepository beneficiaries,
             SavingsWalletMetadataRepository savingsWallets, AppUserRepository users,
             AllocationCalculator calculator, AuditEventService auditEvents, KycSessionRepository kycSessions) {
+        this(rules, beneficiaries, savingsWallets, users, calculator, auditEvents, kycSessions, null, null);
+    }
+
+    @Autowired
+    public AllocationRuleService(AllocationRuleRepository rules, BeneficiaryRepository beneficiaries,
+            SavingsWalletMetadataRepository savingsWallets, AppUserRepository users,
+            AllocationCalculator calculator, AuditEventService auditEvents, KycSessionRepository kycSessions,
+            AllocationEntryRepository allocationEntries, ManualAllocationEntryRepository manualAllocationEntries) {
         this.rules = rules; this.beneficiaries = beneficiaries; this.savingsWallets = savingsWallets;
         this.users = users; this.calculator = calculator; this.auditEvents = auditEvents;
-        this.kycSessions = kycSessions;
+        this.kycSessions = kycSessions; this.allocationEntries = allocationEntries;
+        this.manualAllocationEntries = manualAllocationEntries;
     }
 
     @Transactional(readOnly = true)
     public List<AllocationRuleResponse> list(String email) {
         UUID userId = requireUser(email).getId();
+        LocalDate firstOfMonth = LocalDate.now(ZoneId.of("Africa/Lagos")).withDayOfMonth(1);
+        Instant from = firstOfMonth.atStartOfDay(ZoneId.of("Africa/Lagos")).toInstant();
+        Instant to = firstOfMonth.plusMonths(1).atStartOfDay(ZoneId.of("Africa/Lagos")).toInstant();
+        List<String> countedStatuses = List.of("POSTED", "PENDING_TRANSFER", "PROCESSING",
+                "TRANSFER_SUCCESSFUL", "TRANSFER_FAILED", "SUCCESSFUL", "FAILED");
         return rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(userId).stream()
-                .map(AllocationRuleResponse::from).toList();
+                .map(rule -> {
+                    long automatic = allocationEntries == null ? 0
+                            : allocationEntries.sumAutomaticAllocatedForRule(rule.getId(), from, to, countedStatuses);
+                    long manual = manualAllocationEntries == null ? 0
+                            : manualAllocationEntries.sumManualAllocatedForRule(rule.getId(), from, to);
+                    return AllocationRuleResponse.from(rule, automatic + manual);
+                }).toList();
     }
 
     @Transactional
