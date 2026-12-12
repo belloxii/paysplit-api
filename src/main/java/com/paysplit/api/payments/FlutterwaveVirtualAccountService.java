@@ -114,28 +114,10 @@ public class FlutterwaveVirtualAccountService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Complete and pass identity verification before creating a permanent collection account.");
         }
-        if (!kycSession.hasIdentityConsent() || kycSession.getEncryptedIdentityNumber() == null || kycSession.getEncryptedIdentityNumber().isBlank()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Your identity consent or securely stored identity number is unavailable. Please complete identity verification again.");
-        }
-        if (Boolean.FALSE.equals(kycSession.getIdentityMatchesDojah())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "The identity number entered in PaySplit did not match the identity number returned by Dojah. Contact support before generating an account.");
-        }
-        if (user.getPhone() == null || user.getPhone().isBlank()) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Add a phone number to your profile before creating a collection account.");
-        }
-
         String identityType = kycSession.getCapturedIdentityType();
         if (!"NIN".equals(identityType) && !"BVN".equals(identityType)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Your saved identity type is invalid. Return to KYC and select NIN or BVN again.");
-        }
-        String identityNumber = dataCrypto.decrypt(kycSession.getEncryptedIdentityNumber());
-        if (identityNumber == null || !identityNumber.matches("[0-9]{11}")) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "The saved " + identityType + " must contain exactly 11 digits. Return to KYC and capture it again.");
         }
         String fingerprint = fingerprint(user.getId(), identityType);
         var byKey = accounts.findByUserIdAndIdempotencyKey(user.getId(), key);
@@ -149,6 +131,24 @@ public class FlutterwaveVirtualAccountService {
         }
         var existingStatic = accounts.findFirstByUserIdAndAccountTypeOrderByCreatedAtDesc(user.getId(), "STATIC");
         if (existingStatic.isPresent()) return VirtualAccountResponse.from(existingStatic.get());
+
+        if (!kycSession.hasIdentityConsent() || kycSession.getEncryptedIdentityNumber() == null || kycSession.getEncryptedIdentityNumber().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Your identity consent or securely stored identity number is unavailable. Please complete identity verification again.");
+        }
+        if (Boolean.FALSE.equals(kycSession.getIdentityMatchesDojah())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "The identity number entered in PaySplit did not match the identity number returned by Dojah. Contact support before generating an account.");
+        }
+        if (user.getPhone() == null || user.getPhone().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Add a phone number to your profile before creating a collection account.");
+        }
+        String identityNumber = dataCrypto.decrypt(kycSession.getEncryptedIdentityNumber());
+        if (identityNumber == null || !identityNumber.matches("[0-9]{11}")) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "The saved " + identityType + " must contain exactly 11 digits. Return to KYC and capture it again.");
+        }
 
         String[] nameParts = user.getFullName().trim().split("\\s+", 2);
         if (nameParts.length < 2 || nameParts[0].isBlank() || nameParts[1].isBlank()) {
