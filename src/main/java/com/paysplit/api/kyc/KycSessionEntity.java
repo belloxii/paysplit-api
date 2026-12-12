@@ -21,6 +21,11 @@ public class KycSessionEntity {
     @Column(name = "reviewed_by") private UUID reviewedBy;
     @Column(name = "reviewed_at") private Instant reviewedAt;
     @Column(name = "review_reason", length = 1000) private String reviewReason;
+    @Column(name = "provider_status", length = 40) private String providerStatus;
+    @Column(name = "provider_overall_status") private Boolean providerOverallStatus;
+    @Column(name = "aml_status") private Boolean amlStatus;
+    @Column(name = "identity_checks_passed") private Boolean identityChecksPassed;
+    @Column(name = "liveness_passed") private Boolean livenessPassed;
     protected KycSessionEntity() {}
     public KycSessionEntity(UUID userId, String referenceId) {
         this.id = UUID.randomUUID(); this.userId = userId; this.referenceId = referenceId;
@@ -32,6 +37,15 @@ public class KycSessionEntity {
                 || "FAILED".equals(status) || "REJECTED".equals(status) || "ABANDONED".equals(status)) && completedAt == null) {
             completedAt = Instant.now();
         }
+    }
+    public void updateProviderSummary(String providerStatus, Boolean providerOverallStatus,
+            Boolean amlStatus, Boolean identityChecksPassed, Boolean livenessPassed) {
+        this.providerStatus = providerStatus == null ? null
+                : providerStatus.substring(0, Math.min(providerStatus.length(), 40));
+        this.providerOverallStatus = providerOverallStatus;
+        this.amlStatus = amlStatus;
+        this.identityChecksPassed = identityChecksPassed;
+        this.livenessPassed = livenessPassed;
     }
     public void recordAdminReview(UUID reviewerId, String decision, String reason) {
         if (!"NEEDS_REVIEW".equals(status)) throw new IllegalStateException("Only sessions awaiting manual review can be decided.");
@@ -52,4 +66,9 @@ public class KycSessionEntity {
     public UUID getReviewedBy() { return reviewedBy; }
     public Instant getReviewedAt() { return reviewedAt; }
     public String getReviewReason() { return reviewReason; }
+    public String getProviderStatus() { return providerStatus; }
+    public Boolean getProviderOverallStatus() { return providerOverallStatus; }
+    public Boolean getAmlStatus() { return amlStatus; }
+    public Boolean getIdentityChecksPassed() { return identityChecksPassed; }
+    public Boolean getLivenessPassed() { return livenessPassed; }
 }
