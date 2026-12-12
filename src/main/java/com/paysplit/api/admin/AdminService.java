@@ -166,7 +166,8 @@ public class AdminService {
                             w.getBalanceMinor(), metadata == null ? null : metadata.getCategory(),
                             metadata == null ? null : metadata.getTargetMinor(),
                             metadata == null ? null : metadata.getDescription());
-                }).toList();
+                }).filter(wallet -> !"SAVINGS".equalsIgnoreCase(wallet.type()) || wallet.category() != null)
+                .toList();
         List<WalletActivitySummary> walletActivity = walletLedger.findTop100ByUserIdOrderByCreatedAtDesc(userId)
                 .stream().limit(20).map(entry -> new WalletActivitySummary(entry.getId(),
                         walletSummaries.stream().filter(wallet -> wallet.id().equals(entry.getWalletAccountId()))
