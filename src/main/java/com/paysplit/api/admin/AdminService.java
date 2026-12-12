@@ -100,6 +100,25 @@ public class AdminService {
                 transfers.countByStatus("FAILED"));
     }
 
+
+    @Transactional(readOnly = true)
+    public RecentSalaryPaymentPage recentSalaryDeposits(String adminEmail, int page, int size) {
+        requireAdmin(adminEmail);
+        validatePage(page, size);
+        Page<DepositEntity> result = deposits.findAllBySourceAndStatusOrderByReceivedAtDesc(
+                "FLUTTERWAVE", "SUCCESSFUL", PageRequest.of(page, size));
+        List<RecentSalaryPayment> content = result.getContent().stream().map(deposit -> {
+            AppUser user = users.findById(deposit.getUserId()).orElse(null);
+            return new RecentSalaryPayment(deposit.getId(), deposit.getUserId(),
+                    user == null ? "Unknown user" : user.getFullName(),
+                    user == null ? "" : user.getEmail(),
+                    deposit.getExternalReference(), deposit.getStatus(), deposit.getAmountMinor(),
+                    deposit.getCurrency(), deposit.getReceivedAt());
+        }).toList();
+        return new RecentSalaryPaymentPage(content, result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages());
+    }
+
     @Transactional(readOnly = true)
     public UserPage users(String adminEmail, String query, int page, int size) {
         requireAdmin(adminEmail);
@@ -391,6 +410,10 @@ public class AdminService {
             boolean eligibleForAdminPayIn, String eligibilityReason, String salaryAccountBankName,
             String salaryAccountMaskedNumber, String salaryAccountStatus, long totalSalaryPaidMinor,
             LocalDate expectedSalaryDate, Long expectedSalaryAmountMinor) {}
+    public record RecentSalaryPayment(UUID depositId, UUID userId, String userName, String userEmail,
+            String payId, String status, long amountMinor, String currency, Instant receivedAt) {}
+    public record RecentSalaryPaymentPage(List<RecentSalaryPayment> content, int page, int size,
+            long totalElements, int totalPages) {}
     public record UserPage(List<UserSummary> content, int page, int size,
             long totalElements, int totalPages) {}
     public record DepositSummary(UUID id, long amountMinor, String currency, String source,
