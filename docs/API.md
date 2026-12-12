@@ -31,3 +31,21 @@ The limiter is in-memory and applies per application instance. A horizontally sc
 ## Privacy and data export
 
 Authenticated users can download their profile, KYC status and safe Dojah provider summary (ID type, AML, identity and liveness outcomes), salary schedule, notification preferences, salary collection account, wallets, beneficiaries, split rules, deposits and transfers from `GET /api/v1/profile/export`. The export is audited and contains the user's own beneficiary and salary-account numbers. It does not include password hashes, authentication tokens, or raw identity-provider payloads. Store the downloaded file securely.
+
+## Administrator operations
+
+All `/api/v1/admin/**` routes require an authenticated account with the `ADMIN` role.
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/api/v1/admin/overview` | Platform totals, KYC status and confirmed salary collection totals |
+| GET | `/api/v1/admin/users?query=&status=VERIFIED&page=0&size=20` | Search and paginate users; `status` may be `VERIFIED` or `UNVERIFIED` |
+| GET | `/api/v1/admin/users/{userId}` | Inspect masked salary account, wallet goals/activity, beneficiaries, split rules and safe KYC review metadata |
+| GET | `/api/v1/admin/salary-deposits?page=0&size=5` | List recent confirmed customer salary collections |
+| GET | `/api/v1/admin/kyc/reviews` | List KYC sessions awaiting manual review |
+| POST | `/api/v1/admin/kyc/reviews/{sessionId}/decision` | Approve or reject a pending review with a required reason |
+| POST | `/api/v1/admin/salary-payins` | Initiate a Flutterwave sandbox salary pay-in for an eligible user |
+
+The KYC review response includes only the provider status, government ID type, overall check status, AML status, identity-check status and liveness status. It deliberately excludes BVN/NIN values, selfie media and signed provider document URLs. Manual decisions record the administrator, timestamp and reason, and trigger an in-app notification plus a transactional email attempt.
+
+Beneficiary creation accepts an optional `category`: `FAMILY`, `BILLS`, `SAVINGS`, `EDUCATION`, `HEALTH`, `BUSINESS` or `OTHER`. If omitted, the API stores `OTHER`.
