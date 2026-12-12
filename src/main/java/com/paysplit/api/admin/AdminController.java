@@ -3,6 +3,7 @@ package com.paysplit.api.admin;
 import com.paysplit.api.payments.PaymentIntentResponse;
 
 import java.util.UUID;
+import java.time.LocalDate;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -101,9 +102,12 @@ public class AdminController {
     public AdminService.PaymentIntentPage payments(
             @AuthenticationPrincipal UserDetails principal,
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) LocalDate from,
+            @RequestParam(required = false) LocalDate to,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return admin.paymentOperations(principal.getUsername(), status, page, size);
+        return admin.paymentOperations(principal.getUsername(), status, query, from, to, page, size);
     }
 
     @GetMapping("/payments/reconciliation")
