@@ -287,10 +287,25 @@ public class FlutterwavePaymentService {
     }
 
     private PaymentIntentResponse verify(PaymentIntentEntity intent, long transactionId) {
-        requireSecretConfigured();
         if (transactionId <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid Flutterwave transaction ID is required.");
         }
+
+        // A webhook and the browser return can arrive at almost the same time.
+        // Lock and reload the intent inside the surrounding transaction so only
+        // one request can create its deposit and allocation run.
+        PaymentIntentEntity lockedIntent = intents.findByIdForUpdate(intent.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment intent not found."));
+        String transactionIdValue = Long.toString(transactionId);
+        if ("SUCCESSFUL".equalsIgnoreCase(lockedIntent.getStatus())) {
+            if (!transactionIdValue.equals(lockedIntent.getProviderTransactionId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "This payment intent was already completed with a different Flutterwave transaction.");
+            }
+            return PaymentIntentResponse.from(lockedIntent);
+        }
+
+        requireSecretConfigured();
         try {
             JsonNode response = client.get().uri("/transactions/{id}/verify", transactionId)
                     .header("Authorization", "Bearer " + secretKey)
@@ -303,26 +318,26 @@ public class FlutterwavePaymentService {
             String currency = data.path("currency").asText();
             String providerStatus = data.path("status").asText();
             BigDecimal amount = data.path("amount").decimalValue();
-            BigDecimal expected = BigDecimal.valueOf(intent.getAmountMinor(), 2);
-            if (!intent.getTxRef().equals(providerRef) || !intent.getCurrency().equalsIgnoreCase(currency)
+            BigDecimal expected = BigDecimal.valueOf(lockedIntent.getAmountMinor(), 2);
+            if (!lockedIntent.getTxRef().equals(providerRef) || !lockedIntent.getCurrency().equalsIgnoreCase(currency)
                     || amount.compareTo(expected) != 0) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Flutterwave transaction details do not match the expected payment.");
             }
-            intent.setProviderTransactionId(Long.toString(transactionId));
+            lockedIntent.setProviderTransactionId(transactionIdValue);
             if ("successful".equalsIgnoreCase(providerStatus)) {
-                intent.markSuccessful(Long.toString(transactionId));
-                AppUser user = users.findById(intent.getUserId())
+                AppUser user = users.findById(lockedIntent.getUserId())
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-                if (intent.getAdminInitiatedBy() != null) {
-                deposits.recordAdminTestSalaryPayIn(user.getEmail(), intent.getTxRef(), intent.getAmountMinor());
-            } else {
-                deposits.recordFlutterwaveDeposit(user.getEmail(), intent.getTxRef(), intent.getAmountMinor());
-            }
+                if (lockedIntent.getAdminInitiatedBy() != null) {
+                    deposits.recordAdminTestSalaryPayIn(user.getEmail(), lockedIntent.getTxRef(), lockedIntent.getAmountMinor());
+                } else {
+                    deposits.recordFlutterwaveDeposit(user.getEmail(), lockedIntent.getTxRef(), lockedIntent.getAmountMinor());
+                }
+                lockedIntent.markSuccessful(transactionIdValue);
             } else if ("failed".equalsIgnoreCase(providerStatus) || "cancelled".equalsIgnoreCase(providerStatus)) {
-                intent.markFailed();
+                lockedIntent.markFailed();
             }
-            return PaymentIntentResponse.from(intent);
+            return PaymentIntentResponse.from(lockedIntent);
         } catch (RestClientException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "Unable to verify the Flutterwave transaction.", exception);
