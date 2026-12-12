@@ -5,8 +5,11 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -49,6 +52,19 @@ public class AdminController {
     public record KycReviewDecisionRequest(
             @NotBlank @Pattern(regexp = "(?i)^(APPROVE|REJECT)$") String decision,
             @NotBlank @Size(max = 1000) String reason) {}
+
+
+    @PostMapping("/salary-payins")
+    @ResponseStatus(HttpStatus.CREATED)
+    public PaymentIntentResponse initiateSalaryPayIn(
+            @AuthenticationPrincipal UserDetails principal,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @Valid @RequestBody AdminSalaryPayInRequest request) {
+        return admin.initiateSalaryPayIn(principal.getUsername(), request.userId(),
+                idempotencyKey, request.amountMinor());
+    }
+
+    public record AdminSalaryPayInRequest(@NotNull UUID userId, @Min(100) long amountMinor) {}
 
     @GetMapping("/overview")
     public AdminService.Overview overview() {
