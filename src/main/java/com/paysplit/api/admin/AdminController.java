@@ -96,9 +96,20 @@ public class AdminController {
     @GetMapping("/salary-deposits")
     public AdminService.RecentSalaryPaymentPage salaryDeposits(
             @AuthenticationPrincipal UserDetails principal,
+            @RequestParam(defaultValue = "") String query,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) LocalDate from,
+            @RequestParam(required = false) LocalDate to,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "5") int size) {
-        return admin.recentSalaryDeposits(principal.getUsername(), page, size);
+            @RequestParam(defaultValue = "20") int size) {
+        return admin.salaryDeposits(principal.getUsername(), query, status, from, to, page, size);
+    }
+
+    @GetMapping("/salary-deposits/{depositId}")
+    public AdminService.SalaryDepositDetail salaryDepositDetail(
+            @AuthenticationPrincipal UserDetails principal,
+            @PathVariable UUID depositId) {
+        return admin.salaryDepositDetail(principal.getUsername(), depositId);
     }
 
     @GetMapping("/users")
