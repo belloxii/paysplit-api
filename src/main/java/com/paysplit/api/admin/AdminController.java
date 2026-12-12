@@ -1,6 +1,13 @@
 package com.paysplit.api.admin;
 
 import java.util.UUID;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,10 +21,33 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/admin")
 public class AdminController {
     private final AdminService admin;
+    private final AdminKycReviewService kycReviews;
 
     public AdminController(AdminService admin) {
         this.admin = admin;
     }
+
+
+    @GetMapping("/kyc/reviews")
+    public AdminKycReviewService.ReviewPage pendingKycReviews(
+            @AuthenticationPrincipal UserDetails principal,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return kycReviews.pendingReviews(principal.getUsername(), page, size);
+    }
+
+    @PostMapping("/kyc/reviews/{sessionId}/decision")
+    @ResponseStatus(HttpStatus.OK)
+    public AdminKycReviewService.ReviewDecision decideKycReview(
+            @AuthenticationPrincipal UserDetails principal,
+            @PathVariable UUID sessionId,
+            @Valid @RequestBody KycReviewDecisionRequest request) {
+        return kycReviews.decide(principal.getUsername(), sessionId, request.decision(), request.reason());
+    }
+
+    public record KycReviewDecisionRequest(
+            @NotBlank @Pattern(regexp = "(?i)APPROVE|REJECT") String decision,
+            @NotBlank @Size(max = 1000) String reason) {}
 
     @GetMapping("/overview")
     public AdminService.Overview overview() {
