@@ -100,7 +100,7 @@ public class UserDataExportService {
                         preference.isEmailEnabled(), preference.isSmsEnabled());
         KycExport verification = kyc.findFirstByUserIdOrderByCreatedAtDesc(user.getId())
                 .map(item -> new KycExport(item.getReferenceId(), item.getStatus(), item.getCreatedAt(),
-                        item.getCompletedAt(), item.getReviewedAt(), item.getReviewedBy(), item.getReviewReason(), item.getProviderStatus(),
+                        item.getCompletedAt(), item.getReviewedAt(), item.getReviewedBy(), item.getReviewReason(), item.getProviderStatus(), item.getIdType(),
                         item.getProviderOverallStatus(), item.getAmlStatus(), item.getIdentityChecksPassed(),
                         item.getLivenessPassed())).orElse(null);
 
