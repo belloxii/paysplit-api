@@ -68,6 +68,15 @@ public class AdminController {
 
     public record AdminSalaryPayInRequest(@NotNull UUID userId, @Min(100) long amountMinor) {}
 
+
+    @GetMapping("/salary-payins")
+    public AdminService.AdminSalaryPayInPage salaryPayIns(
+            @AuthenticationPrincipal UserDetails principal,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return admin.adminSalaryPayIns(principal.getUsername(), page, size);
+    }
+
     @GetMapping("/overview")
     public AdminService.Overview overview() {
         return admin.overview();
