@@ -81,7 +81,8 @@ public class AdminService {
     }
 
     @Transactional(readOnly = true)
-    public Overview overview() {
+    public Overview overview(String adminEmail) {
+        requireAdmin(adminEmail);
         long total = users.count();
         long approved = kyc.countDistinctUsersByStatus("APPROVED");
         return new Overview(total, approved, Math.max(0, total - approved),
@@ -92,7 +93,8 @@ public class AdminService {
     }
 
     @Transactional(readOnly = true)
-    public UserPage users(String query, int page, int size) {
+    public UserPage users(String adminEmail, String query, int page, int size) {
+        requireAdmin(adminEmail);
         validatePage(page, size);
         PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
         String term = query == null ? "" : query.trim();
