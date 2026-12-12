@@ -457,13 +457,22 @@ public class AdminService {
         String reason = eligible ? null : !"APPROVED".equals(status)
                 ? "KYC is not approved" : "Salary collection account is not active";
         SalaryScheduleEntity schedule = salarySchedules.findByUserId(user.getId()).orElse(null);
+        var userWalletAccounts = wallets.findAllByUserIdOrderByCreatedAtAsc(user.getId());
+        long availableBalanceMinor = userWalletAccounts.stream()
+                .filter(wallet -> "AVAILABLE".equalsIgnoreCase(wallet.getType()))
+                .mapToLong(wallet -> wallet.getBalanceMinor()).sum();
+        long savingsBalanceMinor = userWalletAccounts.stream()
+                .filter(wallet -> "SAVINGS".equalsIgnoreCase(wallet.getType()))
+                .mapToLong(wallet -> wallet.getBalanceMinor()).sum();
+        // Count only verified provider salary deposits, including verified admin test pay-ins.
         long totalSalaryPaidMinor = deposits.sumPaidAmountMinorByUserId(user.getId());
         return new UserSummary(user.getId(), user.getFullName(), user.getEmail(),
                 user.getCreatedAt(), user.getCountryCode(), user.getPhone(), status,
                 virtualAccounts.countByUserId(user.getId()) > 0, eligible, reason,
                 salaryAccount == null ? null : salaryAccount.getBankName(),
                 salaryAccount == null ? null : maskAccount(salaryAccount.getAccountNumber()),
-                salaryAccount == null ? null : salaryAccount.getStatus(), totalSalaryPaidMinor,
+                salaryAccount == null ? null : salaryAccount.getStatus(),
+                availableBalanceMinor, savingsBalanceMinor, totalSalaryPaidMinor,
                 schedule == null ? null : schedule.getNextPayDate(),
                 schedule == null ? null : schedule.getExpectedAmountMinor());
     }
@@ -514,7 +523,8 @@ public class AdminService {
     public record UserSummary(UUID id, String fullName, String email, Instant createdAt,
             String countryCode, String phone, String kycStatus, boolean temporaryFundingAccountRecordExists,
             boolean eligibleForAdminPayIn, String eligibilityReason, String salaryAccountBankName,
-            String salaryAccountMaskedNumber, String salaryAccountStatus, long totalSalaryPaidMinor,
+            String salaryAccountMaskedNumber, String salaryAccountStatus, long availableBalanceMinor,
+            long savingsBalanceMinor, long totalSalaryPaidMinor,
             LocalDate expectedSalaryDate, Long expectedSalaryAmountMinor) {}
     public record RecentSalaryPayment(UUID depositId, UUID userId, String userName, String userEmail,
             String payId, String status, long amountMinor, String currency, Instant receivedAt) {}
