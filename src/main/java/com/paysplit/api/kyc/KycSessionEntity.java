@@ -57,6 +57,7 @@ public class KycSessionEntity {
         this.ninConsent = consent;
     }
     public void recordNinWebhookMatch(Boolean matches) { this.ninMatchesDojah = matches; }
+    public void clearNinAfterProvisioning() { this.encryptedNin = null; this.ninConsent = false; }
     public String getEncryptedNin() { return encryptedNin; }
     public boolean hasNinConsent() { return ninConsent; }
     public Boolean getNinMatchesDojah() { return ninMatchesDojah; }
