@@ -122,6 +122,17 @@ public class AdminController {
         return admin.users(principal.getUsername(), query, status, page, size);
     }
 
+    @GetMapping("/users/{userId}/wallet-activity")
+    public AdminService.WalletActivityPage userWalletActivity(
+            @AuthenticationPrincipal UserDetails principal,
+            @PathVariable UUID userId,
+            @RequestParam(defaultValue = "") String query,
+            @RequestParam(required = false) String entryType,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return admin.userWalletActivity(principal.getUsername(), userId, query, entryType, page, size);
+    }
+
     @GetMapping("/users/{userId}")
     public AdminService.UserDetail user(
             @AuthenticationPrincipal UserDetails principal,
