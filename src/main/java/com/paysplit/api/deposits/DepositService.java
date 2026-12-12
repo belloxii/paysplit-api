@@ -160,9 +160,11 @@ public class DepositService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<DepositResponse> page(String email, LocalDate from, LocalDate to, int page, int size) {
-        if (page < 0 || size < 1 || size > 100 || ((from == null) != (to == null))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid transaction page or date range.");
+    public PageResponse<DepositResponse> page(String email, LocalDate from, LocalDate to,
+            String query, String status, int page, int size) {
+        if (page < 0 || size < 1 || size > 100 || ((from == null) != (to == null))
+                || (query != null && query.trim().length() > 120)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid transaction page, search or date range.");
         }
         if (from != null && (from.isAfter(to) || to.isAfter(LocalDate.now(ZoneId.of("Africa/Lagos")))
                 || from.plusDays(366).isBefore(to))) {
@@ -170,11 +172,11 @@ public class DepositService {
         }
         UUID userId = requireUser(email).getId();
         var pageable = PageRequest.of(page, size);
-        Page<DepositEntity> result = from == null
-                ? deposits.findAllByUserIdOrderByReceivedAtDesc(userId, pageable)
-                : deposits.findAllByUserIdAndReceivedAtGreaterThanEqualAndReceivedAtLessThanOrderByReceivedAtDesc(
-                        userId, from.atStartOfDay(ZoneId.of("Africa/Lagos")).toInstant(),
-                        to.plusDays(1).atStartOfDay(ZoneId.of("Africa/Lagos")).toInstant(), pageable);
+        java.time.Instant fromInstant = from == null ? null : from.atStartOfDay(ZoneId.of("Africa/Lagos")).toInstant();
+        java.time.Instant toInstant = to == null ? null : to.plusDays(1).atStartOfDay(ZoneId.of("Africa/Lagos")).toInstant();
+        Page<DepositEntity> result = deposits.searchUserDeposits(userId,
+                status == null ? "" : status.trim(), query == null ? "" : query.trim(),
+                fromInstant, toInstant, pageable);
         return PageResponse.from(result.map(this::toResponse));
     }
 
