@@ -213,7 +213,7 @@ public class DepositService {
         var existing = deposits.findByUserIdAndIdempotencyKey(user.getId(), key);
         if (existing.isPresent()) {
             DepositEntity prior = existing.get();
-            if (!prior.getPayloadFingerprint().equals(fingerprint)) {
+            if (!prior.getPayloadFingerprint().equals(fingerprint) || !prior.getSource().equals(source)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "This Flutterwave reference was already recorded with different payment details.");
             }
@@ -246,11 +246,15 @@ public class DepositService {
                 .toList();
         entries.saveAll(plannedEntries);
         walletService.postVerifiedDeposit(user.getId(), deposit, run, plannedEntries);
-        salaryCycles.recordVerifiedDeposit(user, deposit, run);
-        notifications.create(user.getId(), "DEPOSIT", "Deposit received",
-                "A verified Flutterwave deposit was added to your PaySplit wallets.");
-        auditEvents.record(user.getId(), "DEPOSIT", deposit.getId(), "FLUTTERWAVE_DEPOSIT_VERIFIED",
-                Map.of("txRef", txRef, "amountMinor", amountMinor, "currency", "NGN",
+        if (!adminTest) salaryCycles.recordVerifiedDeposit(user, deposit, run);
+        notifications.create(user.getId(), "DEPOSIT",
+                adminTest ? "Test salary pay-in received" : "Deposit received",
+                adminTest
+                        ? "A verified administrator-initiated test salary payment was processed through your split rules."
+                        : "A verified Flutterwave deposit was added to your PaySplit wallets.");
+        auditEvents.record(user.getId(), "DEPOSIT", deposit.getId(),
+                adminTest ? "ADMIN_TEST_SALARY_PAYIN_VERIFIED" : "FLUTTERWAVE_DEPOSIT_VERIFIED",
+                Map.of("txRef", txRef, "amountMinor", amountMinor, "currency", "NGN", "source", source,
                         "totalAllocatedMinor", run.getTotalAllocatedMinor(),
                         "remainingMinor", run.getRemainingMinor(),
                         "skippedRuleCount", preview.skippedRules().size(),
