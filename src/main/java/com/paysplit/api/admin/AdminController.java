@@ -70,6 +70,15 @@ public class AdminController {
     public record AdminSalaryPayInRequest(@NotNull UUID userId, @Min(100) long amountMinor) {}
 
 
+
+    @GetMapping("/salary-payins/verify")
+    public PaymentIntentResponse verifySalaryPayIn(
+            @AuthenticationPrincipal UserDetails principal,
+            @RequestParam String txRef,
+            @RequestParam long transactionId) {
+        return admin.verifyAdminSalaryPayIn(principal.getUsername(), txRef, transactionId);
+    }
+
     @GetMapping("/salary-payins")
     public AdminService.AdminSalaryPayInPage salaryPayIns(
             @AuthenticationPrincipal UserDetails principal,
