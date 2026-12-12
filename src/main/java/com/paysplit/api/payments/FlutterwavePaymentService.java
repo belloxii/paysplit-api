@@ -83,7 +83,7 @@ public class FlutterwavePaymentService {
                 "tx_ref", txRef,
                 "amount", BigDecimal.valueOf(request.amountMinor(), 2),
                 "currency", "NGN",
-                "redirect_url", frontendUrl.replaceAll("/+$", "") + "/admin/salary-payins/return",
+                "redirect_url", redirectUrl,
                 "customer", customer,
                 "customizations", Map.of("title", "PaySplit deposit", "description", "Fund your PaySplit account"),
                 "meta", Map.of("paysplit_intent_id", intent.getId().toString())
@@ -159,7 +159,7 @@ public class FlutterwavePaymentService {
                 "tx_ref", txRef,
                 "amount", BigDecimal.valueOf(request.amountMinor(), 2),
                 "currency", "NGN",
-                "redirect_url", redirectUrl,
+                "redirect_url", frontendUrl.replaceAll("/+$", "") + "/admin/salary-payins/return",
                 "customer", customer,
                 "customizations", Map.of("title", "PaySplit salary test pay-in",
                         "description", "Sandbox salary funding for " + target.getFullName()),
