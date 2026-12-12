@@ -15,6 +15,8 @@ import com.paysplit.api.deposits.AllocationRunEntity;
 import com.paysplit.api.deposits.DepositEntity;
 import com.paysplit.api.rules.AllocationRuleRepository;
 import com.paysplit.api.user.AppUserRepository;
+import com.paysplit.api.kyc.KycSessionRepository;
+import com.paysplit.api.kyc.KycSessionEntity;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -139,12 +141,16 @@ class WalletServiceTest {
         var manualEntries = mock(ManualAllocationEntryRepository.class);
         var allocationRuns = mock(com.paysplit.api.deposits.AllocationRunRepository.class);
         var allocationEntries = mock(com.paysplit.api.deposits.AllocationEntryRepository.class);
+        var kycSessions = mock(KycSessionRepository.class);
+        var approvedSession = mock(KycSessionEntity.class);
 
         var user = new com.paysplit.api.user.AppUser("manual-payout@example.test", "hash", "Test User");
         UUID userId = user.getId();
         var available = new WalletAccountEntity(userId, "Available", "AVAILABLE");
         available.credit(10_000);
         when(users.findByEmailIgnoreCase(user.getEmail())).thenReturn(Optional.of(user));
+        when(kycSessions.findFirstByUserIdOrderByCreatedAtDesc(userId)).thenReturn(Optional.of(approvedSession));
+        when(approvedSession.getStatus()).thenReturn("APPROVED");
         when(manualRuns.findByUserIdAndIdempotencyKey(userId, "manual-payout-1")).thenReturn(Optional.empty());
         when(manualRuns.save(any())).thenAnswer(call -> call.getArgument(0));
         when(accounts.findByUserIdAndName(userId, "Available")).thenReturn(Optional.of(available));
@@ -163,7 +169,7 @@ class WalletServiceTest {
                         ruleId.toString(), "Family support", 4_000, "BENEFICIARY", beneficiaryId.toString()))));
 
         WalletService service = new WalletService(users, accounts, ledger, audit, rules, calculator,
-                manualRuns, manualEntries, allocationRuns, allocationEntries);
+                manualRuns, manualEntries, allocationRuns, allocationEntries, kycSessions);
         ManualAllocationResponse response = service.executeManualAllocation(
                 user.getEmail(), "manual-payout-1", new ManualAllocationRequest(4_000));
 

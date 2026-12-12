@@ -8,6 +8,8 @@ import com.paysplit.api.allocation.AllocationRuleInput;
 import com.paysplit.api.allocation.AllocationRuleType;
 import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
+import com.paysplit.api.kyc.KycSessionRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.paysplit.api.wallet.SavingsWalletMetadataRepository;
 import java.util.List;
 import java.util.Map;
@@ -26,12 +28,21 @@ public class AllocationRuleService {
     private final AppUserRepository users;
     private final AllocationCalculator calculator;
     private final AuditEventService auditEvents;
+    private final KycSessionRepository kycSessions;
 
     public AllocationRuleService(AllocationRuleRepository rules, BeneficiaryRepository beneficiaries,
             SavingsWalletMetadataRepository savingsWallets, AppUserRepository users,
             AllocationCalculator calculator, AuditEventService auditEvents) {
+        this(rules, beneficiaries, savingsWallets, users, calculator, auditEvents, null);
+    }
+
+    @Autowired
+    public AllocationRuleService(AllocationRuleRepository rules, BeneficiaryRepository beneficiaries,
+            SavingsWalletMetadataRepository savingsWallets, AppUserRepository users,
+            AllocationCalculator calculator, AuditEventService auditEvents, KycSessionRepository kycSessions) {
         this.rules = rules; this.beneficiaries = beneficiaries; this.savingsWallets = savingsWallets;
         this.users = users; this.calculator = calculator; this.auditEvents = auditEvents;
+        this.kycSessions = kycSessions;
     }
 
     @Transactional(readOnly = true)
@@ -50,12 +61,13 @@ public class AllocationRuleService {
         String destinationReference = cleanReference(request.destinationReference());
         validateDestination(user.getId(), destinationType, destinationReference);
         ensureUniqueDestination(user.getId(), destinationType, destinationReference, null);
+        boolean enabled = request.enabled() && isKycApproved(user.getId());
         AllocationRuleEntity saved = rules.save(new AllocationRuleEntity(user.getId(), request.name().trim(),
-                request.type(), request.value(), request.priority(), request.enabled(),
+                request.type(), request.value(), request.priority(), enabled,
                 destinationType, destinationReference));
         auditEvents.record(user.getId(), "ALLOCATION_RULE", saved.getId(), "RULE_CREATED",
                 Map.of("name", saved.getName(), "type", saved.getType().name(), "value", saved.getValue(),
-                        "destinationType", destinationType));
+                        "destinationType", destinationType, "enabled", enabled));
         return AllocationRuleResponse.from(saved);
     }
 
@@ -69,6 +81,10 @@ public class AllocationRuleService {
         String destinationReference = cleanReference(request.destinationReference());
         validateDestination(userId, destinationType, destinationReference);
         ensureUniqueDestination(userId, destinationType, destinationReference, ruleId);
+        if (request.enabled() && !isKycApproved(userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Complete identity verification before activating split rules.");
+        }
         rule.update(request.name().trim(), request.type(), request.value(), request.priority(),
                 request.enabled(), destinationType, destinationReference);
         auditEvents.record(userId, "ALLOCATION_RULE", rule.getId(), "RULE_UPDATED",
@@ -168,4 +184,9 @@ public class AllocationRuleService {
     private String cleanReference(String reference) {
         return reference == null || reference.isBlank() ? null : reference.trim();
     }
+    private boolean isKycApproved(UUID userId) {
+        return kycSessions != null && kycSessions.findFirstByUserIdOrderByCreatedAtDesc(userId)
+                .map(session -> "APPROVED".equalsIgnoreCase(session.getStatus())).orElse(false);
+    }
+
 }

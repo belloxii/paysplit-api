@@ -13,6 +13,8 @@ import com.paysplit.api.user.AppUserRepository;
 import com.paysplit.api.wallet.WalletService;
 import com.paysplit.api.notifications.NotificationService;
 import com.paysplit.api.salary.SalaryCycleService;
+import com.paysplit.api.kyc.KycSessionRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -43,28 +45,28 @@ public class DepositService {
     private final WalletService walletService;
     private final NotificationService notifications;
     private final SalaryCycleService salaryCycles;
+    private final KycSessionRepository kycSessions;
 
-    public DepositService(
-            AppUserRepository users,
-            DepositRepository deposits,
-            AllocationRuleRepository rules,
-            AllocationRunRepository runs,
-            AllocationEntryRepository entries,
-            AllocationCalculator calculator,
-            AuditEventService auditEvents,
-            WalletService walletService,
-            NotificationService notifications,
-            SalaryCycleService salaryCycles) {
-        this.users = users;
-        this.deposits = deposits;
-        this.rules = rules;
-        this.runs = runs;
-        this.entries = entries;
-        this.calculator = calculator;
-        this.auditEvents = auditEvents;
-        this.walletService = walletService;
-        this.notifications = notifications;
-        this.salaryCycles = salaryCycles;
+    public DepositService(AppUserRepository users, DepositRepository deposits,
+            AllocationRuleRepository rules, AllocationRunRepository runs,
+            AllocationEntryRepository entries, AllocationCalculator calculator,
+            AuditEventService auditEvents, WalletService walletService,
+            NotificationService notifications, SalaryCycleService salaryCycles) {
+        this(users, deposits, rules, runs, entries, calculator, auditEvents,
+                walletService, notifications, salaryCycles, null);
+    }
+
+    @Autowired
+    public DepositService(AppUserRepository users, DepositRepository deposits,
+            AllocationRuleRepository rules, AllocationRunRepository runs,
+            AllocationEntryRepository entries, AllocationCalculator calculator,
+            AuditEventService auditEvents, WalletService walletService,
+            NotificationService notifications, SalaryCycleService salaryCycles,
+            KycSessionRepository kycSessions) {
+        this.users = users; this.deposits = deposits; this.rules = rules; this.runs = runs;
+        this.entries = entries; this.calculator = calculator; this.auditEvents = auditEvents;
+        this.walletService = walletService; this.notifications = notifications;
+        this.salaryCycles = salaryCycles; this.kycSessions = kycSessions;
     }
 
     @Transactional
@@ -140,6 +142,8 @@ public class DepositService {
                         "totalAllocatedMinor", run.getTotalAllocatedMinor(),
                         "remainingMinor", run.getRemainingMinor(),
                         "skippedRuleCount", preview.skippedRules().size(),
+                        "kycStatus", kycStatus,
+                        "splitDeferredDueToKyc", !kycApproved,
                         "skippedRules", preview.skippedRules().stream().map(skipped -> Map.of(
                                 "ruleId", skipped.ruleId(), "name", skipped.name(),
                                 "requestedAmountMinor", skipped.requestedAmountMinor(),
@@ -222,12 +226,17 @@ public class DepositService {
             return toResponse(prior);
         }
 
-        List<AllocationRuleInput> inputs = rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(user.getId())
-                .stream()
-                .map(rule -> new AllocationRuleInput(rule.getId().toString(), rule.getName(),
-                        rule.getType(), rule.getValue(), rule.getPriority(), rule.isEnabled(),
-                        rule.getDestinationType(), rule.getDestinationReference()))
-                .toList();
+        String kycStatus = kycSessions == null ? "UNKNOWN" : kycSessions
+                .findFirstByUserIdOrderByCreatedAtDesc(user.getId())
+                .map(session -> session.getStatus()).orElse("NOT_STARTED");
+        boolean kycApproved = "APPROVED".equalsIgnoreCase(kycStatus);
+        List<AllocationRuleInput> inputs = kycApproved
+                ? rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(user.getId()).stream()
+                    .map(rule -> new AllocationRuleInput(rule.getId().toString(), rule.getName(),
+                            rule.getType(), rule.getValue(), rule.getPriority(), rule.isEnabled(),
+                            rule.getDestinationType(), rule.getDestinationReference()))
+                    .toList()
+                : List.of();
         AllocationPreview preview;
         try {
             preview = calculator.preview(amountMinor, inputs);
@@ -248,12 +257,14 @@ public class DepositService {
                 .toList();
         entries.saveAll(plannedEntries);
         walletService.postVerifiedDeposit(user.getId(), deposit, run, plannedEntries);
-        if (!adminTest) salaryCycles.recordVerifiedDeposit(user, deposit, run);
+        if (!adminTest && kycApproved) salaryCycles.recordVerifiedDeposit(user, deposit, run);
         notifications.create(user.getId(), "DEPOSIT",
                 adminTest ? "Test salary pay-in received" : "Deposit received",
                 adminTest
                         ? "A verified administrator-initiated test salary payment was processed through your split rules."
-                        : "A verified Flutterwave deposit was added to your PaySplit wallets.");
+                        : kycApproved
+                            ? "A verified Flutterwave deposit was added to your PaySplit wallets."
+                            : "Your verified deposit is available, but split execution is paused until identity verification is approved.");
         auditEvents.record(user.getId(), "DEPOSIT", deposit.getId(),
                 adminTest ? "ADMIN_TEST_SALARY_PAYIN_VERIFIED" : "FLUTTERWAVE_DEPOSIT_VERIFIED",
                 Map.of("txRef", txRef, "amountMinor", amountMinor, "currency", "NGN", "source", source,

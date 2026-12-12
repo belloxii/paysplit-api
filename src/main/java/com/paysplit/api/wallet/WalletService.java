@@ -12,6 +12,7 @@ import com.paysplit.api.deposits.AllocationRunRepository;
 import com.paysplit.api.deposits.DepositEntity;
 import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
+import com.paysplit.api.kyc.KycSessionRepository;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,12 +33,22 @@ public class WalletService {
     private final ManualAllocationEntryRepository manualEntries;
     private final AllocationRunRepository allocationRuns;
     private final AllocationEntryRepository allocationEntries;
+    private final KycSessionRepository kycSessions;
 
     public WalletService(AppUserRepository users, WalletAccountRepository accounts,
             WalletLedgerEntryRepository ledger, AuditEventService auditEvents,
             AllocationRuleRepository rules, AllocationCalculator calculator,
             ManualAllocationRunRepository manualRuns, ManualAllocationEntryRepository manualEntries) {
-        this(users, accounts, ledger, auditEvents, rules, calculator, manualRuns, manualEntries, null, null);
+        this(users, accounts, ledger, auditEvents, rules, calculator, manualRuns, manualEntries, null, null, null);
+    }
+
+    public WalletService(AppUserRepository users, WalletAccountRepository accounts,
+            WalletLedgerEntryRepository ledger, AuditEventService auditEvents,
+            AllocationRuleRepository rules, AllocationCalculator calculator,
+            ManualAllocationRunRepository manualRuns, ManualAllocationEntryRepository manualEntries,
+            AllocationRunRepository allocationRuns, AllocationEntryRepository allocationEntries) {
+        this(users, accounts, ledger, auditEvents, rules, calculator, manualRuns, manualEntries,
+                allocationRuns, allocationEntries, null);
     }
 
     @Autowired
@@ -45,11 +56,12 @@ public class WalletService {
             WalletLedgerEntryRepository ledger, AuditEventService auditEvents,
             AllocationRuleRepository rules, AllocationCalculator calculator,
             ManualAllocationRunRepository manualRuns, ManualAllocationEntryRepository manualEntries,
-            AllocationRunRepository allocationRuns, AllocationEntryRepository allocationEntries) {
+            AllocationRunRepository allocationRuns, AllocationEntryRepository allocationEntries,
+            KycSessionRepository kycSessions) {
         this.users = users; this.accounts = accounts; this.ledger = ledger; this.auditEvents = auditEvents;
         this.rules = rules; this.calculator = calculator; this.manualRuns = manualRuns;
         this.manualEntries = manualEntries; this.allocationRuns = allocationRuns;
-        this.allocationEntries = allocationEntries;
+        this.allocationEntries = allocationEntries; this.kycSessions = kycSessions;
     }
 
     @Transactional
@@ -163,6 +175,7 @@ public class WalletService {
         }
         AppUser user = users.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        requireKycApproved(user.getId());
         String key = idempotencyKey.trim();
         String fingerprint = manualFingerprint(user.getId(), request.amountMinor());
         var existing = manualRuns.findByUserIdAndIdempotencyKey(user.getId(), key);
@@ -293,4 +306,13 @@ public class WalletService {
         return accounts.findByUserIdAndName(userId, name)
                 .orElseGet(() -> accounts.save(new WalletAccountEntity(userId, name, type)));
     }
+    private void requireKycApproved(UUID userId) {
+        boolean approved = kycSessions != null && kycSessions.findFirstByUserIdOrderByCreatedAtDesc(userId)
+                .map(session -> "APPROVED".equalsIgnoreCase(session.getStatus())).orElse(false);
+        if (!approved) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Complete identity verification before executing a split.");
+        }
+    }
+
 }
