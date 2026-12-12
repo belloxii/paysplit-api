@@ -147,7 +147,9 @@ public class DojahKycService {
         }
 
         JsonNode data = payload.path("data");
-        if (!data.isObject() || data.isEmpty()) {
+        if (!data.isObject() || data.isEmpty()
+                || !Boolean.TRUE.equals(identityChecksPassed(data))
+                || !Boolean.TRUE.equals(booleanValue(data.path("selfie").path("status")))) {
             return false;
         }
 
