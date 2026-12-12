@@ -21,7 +21,7 @@ The API applies fixed-window, per-client-IP limits:
 | Route group | Limit |
 |---|---:|
 | Authentication (`/api/v1/auth/**`) | 10 requests/minute |
-| Transfers, payments and KYC | 30 requests/minute |
+| Transfers, payments, KYC, profile export, beneficiaries, virtual accounts, wallets and salary schedule | 30 requests/minute |
 | Administrator operations | 60 requests/minute |
 
 Provider webhooks, health probes and CORS preflight requests are exempt so legitimate provider retries are not throttled by this application-level limiter. Responses that exceed a limit return HTTP 429 with `Retry-After`, `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers.
