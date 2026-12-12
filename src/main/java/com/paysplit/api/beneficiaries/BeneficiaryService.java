@@ -97,7 +97,7 @@ public class BeneficiaryService {
             }
             BeneficiaryEntity entity = beneficiaries.save(new BeneficiaryEntity(user.getId(),
                     providerId, resolved.bankCode(), resolved.bankName(), resolved.accountName(),
-                    hash, crypto.encrypt(resolved.accountNumber())));
+                    hash, crypto.encrypt(resolved.accountNumber()), request.category()));
             auditEvents.record(user.getId(), "BENEFICIARY", entity.getId(), "BENEFICIARY_CREATED",
                     Map.of("provider", "FLUTTERWAVE", "providerId", providerId,
                             "bankCode", resolved.bankCode()));
