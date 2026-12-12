@@ -52,6 +52,8 @@ public class DojahKycService {
         KycSessionEntity session = sessions
                 .findFirstByUserIdAndStatusInOrderByCreatedAtDesc(user.getId(), ACTIVE_STATUSES)
                 .orElseGet(() -> {
+                    KycSessionEntity latest = sessions.findFirstByUserIdOrderByCreatedAtDesc(user.getId()).orElse(null);
+                    if (latest != null && "APPROVED".equals(latest.getStatus())) return latest;
                     String reference = "PSKYC-" + UUID.randomUUID();
                     KycSessionEntity created = sessions.save(new KycSessionEntity(user.getId(), reference));
                     auditEvents.record(user.getId(), "KYC", created.getId(), "KYC_SESSION_STARTED",
