@@ -63,7 +63,7 @@ class AdminKycReviewServiceTest {
         assertEquals("AML alert manually cleared.", result.reason());
         verify(audit).record(eq(adminId), eq("KYC_SESSION"), eq(sessionId),
                 eq("ADMIN_KYC_REVIEW_DECIDED"), any(Map.class));
-        verify(notifications).create(eq(userId), eq("KYC"),
+        verify(notifications).createTransactional(eq(userId), eq("KYC"),
                 eq("Identity verification approved"), any(String.class));
     }
 
@@ -92,6 +92,6 @@ class AdminKycReviewServiceTest {
     void requiresAReason() {
         assertThrows(ResponseStatusException.class,
                 () -> service.decide("admin@paysplit.test", sessionId, "APPROVE", "  "));
-        verify(notifications, never()).create(any(UUID.class), any(String.class), any(String.class), any(String.class));
+        verify(notifications, never()).createTransactional(any(UUID.class), any(String.class), any(String.class), any(String.class));
     }
 }
