@@ -105,6 +105,87 @@ public class FlutterwavePaymentService {
         }
     }
 
+
+    @Transactional
+    public PaymentIntentResponse createAdminSalaryPayIn(String adminEmail, UUID targetUserId,
+            String idempotencyKey, CreateFlutterwaveCheckoutRequest request) {
+        requireConfigured();
+        if (secretKey == null || !secretKey.startsWith("FLWSECK_TEST-")) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Administrator salary pay-ins are restricted to a Flutterwave test secret key.");
+        }
+        if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 120) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid Idempotency-Key is required.");
+        }
+        if (request.amountMinor() < 100L) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The minimum salary test pay-in is ₦1.00.");
+        }
+
+        AppUser admin = requireUser(adminEmail);
+        if (!"ADMIN".equalsIgnoreCase(admin.getRole())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Administrator access is required.");
+        }
+        AppUser target = users.findById(targetUserId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Target user not found."));
+        VirtualAccountEntity salaryAccount = virtualAccounts
+                .findFirstByUserIdAndAccountTypeOrderByCreatedAtDesc(targetUserId, "STATIC")
+                .filter(account -> "ACTIVE".equalsIgnoreCase(account.getStatus()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "The selected user does not have an active salary collection account."));
+
+        String key = "ADMIN-" + admin.getId() + "-" + idempotencyKey.trim();
+        String payloadFingerprint = fingerprint(target.getId(), request.amountMinor());
+        var existing = intents.findByUserIdAndIdempotencyKey(target.getId(), key);
+        if (existing.isPresent()) {
+            PaymentIntentEntity prior = existing.get();
+            if (!prior.getPayloadFingerprint().equals(payloadFingerprint)
+                    || !admin.getId().equals(prior.getAdminInitiatedBy())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "This idempotency key was already used for a different salary pay-in.");
+            }
+            if (prior.getCheckoutUrl() != null) return PaymentIntentResponse.from(prior);
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This salary pay-in is still being prepared. Use a new idempotency key if it cannot be retried.");
+        }
+
+        String txRef = "PS-ADMIN-" + UUID.randomUUID();
+        PaymentIntentEntity intent = intents.save(new PaymentIntentEntity(
+                target.getId(), txRef, key, payloadFingerprint, request.amountMinor(), "NGN", admin.getId()));
+        Map<String, Object> customer = Map.of("email", admin.getEmail(), "name", admin.getFullName());
+        Map<String, Object> body = Map.of(
+                "tx_ref", txRef,
+                "amount", BigDecimal.valueOf(request.amountMinor(), 2),
+                "currency", "NGN",
+                "redirect_url", redirectUrl,
+                "customer", customer,
+                "customizations", Map.of("title", "PaySplit salary test pay-in",
+                        "description", "Sandbox salary funding for " + target.getFullName()),
+                "meta", Map.of("paysplit_intent_id", intent.getId().toString(),
+                        "admin_initiated_by", admin.getId().toString(),
+                        "salary_user_id", target.getId().toString(),
+                        "salary_account_reference", salaryAccount.getTxRef(),
+                        "environment", "TEST")
+        );
+        try {
+            JsonNode response = client.post().uri("/payments")
+                    .header("Authorization", "Bearer " + secretKey)
+                    .body(body).retrieve().body(JsonNode.class);
+            String status = response == null ? "" : response.path("status").asText();
+            String link = response == null ? "" : response.path("data").path("link").asText();
+            if (!"success".equalsIgnoreCase(status) || link.isBlank()) {
+                intent.markFailed();
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                        "Flutterwave did not return a hosted salary test pay-in link.");
+            }
+            intent.setCheckoutUrl(link);
+            return PaymentIntentResponse.from(intent);
+        } catch (RestClientException exception) {
+            intent.markFailed();
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Unable to create the Flutterwave salary test pay-in.", exception);
+        }
+    }
+
     @Transactional
     public PaymentIntentResponse verifyForUser(String email, String txRef, long transactionId) {
         AppUser user = requireUser(email);
@@ -216,7 +297,11 @@ public class FlutterwavePaymentService {
                 intent.markSuccessful(Long.toString(transactionId));
                 AppUser user = users.findById(intent.getUserId())
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+                if (intent.getAdminInitiatedBy() != null) {
+                deposits.recordAdminTestSalaryPayIn(user.getEmail(), intent.getTxRef(), intent.getAmountMinor());
+            } else {
                 deposits.recordFlutterwaveDeposit(user.getEmail(), intent.getTxRef(), intent.getAmountMinor());
+            }
             } else if ("failed".equalsIgnoreCase(providerStatus) || "cancelled".equalsIgnoreCase(providerStatus)) {
                 intent.markFailed();
             }
