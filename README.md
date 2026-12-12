@@ -93,6 +93,7 @@ All private routes require a bearer token returned by registration or login. All
 | POST | `/api/v1/admin/kyc/reviews/{sessionId}/decision` | Record an audited manual KYC decision |
 | POST | `/api/v1/admin/salary-payins` | Create an administrator-initiated Flutterwave test checkout for an eligible user |
 | GET | `/api/v1/admin/salary-payins` | Inspect administrator salary test runs and split results |
+| GET | `/api/v1/admin/salary-payins/verify` | Verify the administrator checkout return with Flutterwave |
 | GET | `/api/v1/kyc/sessions/current` | Get the latest KYC decision |
 | GET | `/api/v1/beneficiaries/banks` | Retrieve Nigerian bank directory |
 | POST | `/api/v1/beneficiaries/resolve` | Resolve bank account name |
