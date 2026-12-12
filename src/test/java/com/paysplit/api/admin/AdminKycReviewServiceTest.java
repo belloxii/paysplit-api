@@ -73,7 +73,7 @@ class AdminKycReviewServiceTest {
 
         assertThrows(ResponseStatusException.class,
                 () -> service.decide("admin@paysplit.test", sessionId, "APPROVE", "Second decision."));
-        verify(notifications).create(eq(userId), eq("KYC"),
+        verify(notifications).createTransactional(eq(userId), eq("KYC"),
                 eq("Identity verification not approved"), any(String.class));
     }
 
