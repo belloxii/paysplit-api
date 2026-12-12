@@ -152,7 +152,7 @@ public class AdminService {
                 Map.of("targetUserId", userId.toString()));
         List<DepositSummary> recentDeposits = deposits.findAllByUserIdOrderByReceivedAtDesc(userId)
                 .stream().limit(10)
-                .map(d -> new DepositSummary(d.getId(), d.getAmountMinor(), d.getCurrency(),
+                .map(d -> new DepositSummary(d.getId(), d.getExternalReference(), d.getAmountMinor(), d.getCurrency(),
                         d.getSource(), d.getStatus(), d.getReceivedAt())).toList();
         List<TransferSummary> recentTransfers = transfers.findAllByUserIdOrderByCreatedAtDesc(userId)
                 .stream().limit(10)
@@ -447,7 +447,7 @@ public class AdminService {
             long totalElements, int totalPages) {}
     public record UserPage(List<UserSummary> content, int page, int size,
             long totalElements, int totalPages) {}
-    public record DepositSummary(UUID id, long amountMinor, String currency, String source,
+    public record DepositSummary(UUID id, String externalReference, long amountMinor, String currency, String source,
             String status, Instant receivedAt) {}
     public record TransferSummary(UUID id, long amountMinor, String currency, String status,
             String reference, Instant createdAt) {}
