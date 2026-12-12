@@ -21,6 +21,7 @@ public class PaymentIntentEntity {
     @Column(nullable = false, length = 30) private String status;
     @Column(name = "checkout_url", columnDefinition = "text") private String checkoutUrl;
     @Column(name = "provider_transaction_id", length = 80) private String providerTransactionId;
+    @Column(name = "admin_initiated_by") private UUID adminInitiatedBy;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
 
@@ -28,6 +29,11 @@ public class PaymentIntentEntity {
 
     public PaymentIntentEntity(UUID userId, String txRef, String idempotencyKey,
             String payloadFingerprint, long amountMinor, String currency) {
+        this(userId, txRef, idempotencyKey, payloadFingerprint, amountMinor, currency, null);
+    }
+
+    public PaymentIntentEntity(UUID userId, String txRef, String idempotencyKey,
+            String payloadFingerprint, long amountMinor, String currency, UUID adminInitiatedBy) {
         this.id = UUID.randomUUID();
         this.userId = userId;
         this.txRef = txRef;
@@ -58,7 +64,7 @@ public class PaymentIntentEntity {
     public String getCurrency() { return currency; }
     public String getStatus() { return status; }
     public String getCheckoutUrl() { return checkoutUrl; }
-    public String getProviderTransactionId() { return providerTransactionId; }
+    public String getProviderTransactionId() { return providerTransactionId; }\n    public UUID getAdminInitiatedBy() { return adminInitiatedBy; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }
