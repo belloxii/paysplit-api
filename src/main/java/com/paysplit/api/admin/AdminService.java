@@ -96,10 +96,10 @@ public class AdminService {
     public Overview overview(String adminEmail) {
         requireAdmin(adminEmail);
         long total = users.count();
-        long approved = kyc.countDistinctUsersByStatus("APPROVED");
-        long pendingVerification = kyc.countDistinctUsersByStatus("NEEDS_REVIEW")
-                + kyc.countDistinctUsersByStatus("IN_PROGRESS")
-                + kyc.countDistinctUsersByStatus("PENDING");
+        long approved = kyc.countUsersByLatestStatus("APPROVED");
+        long pendingVerification = kyc.countUsersByLatestStatus("NEEDS_REVIEW")
+                + kyc.countUsersByLatestStatus("IN_PROGRESS")
+                + kyc.countUsersByLatestStatus("PENDING");
         return new Overview(total, approved, Math.max(0, total - approved), pendingVerification,
                 deposits.countBySourceAndStatus("FLUTTERWAVE", "SUCCESSFUL"),
                 deposits.sumAmountMinorBySourceAndStatus("FLUTTERWAVE", "SUCCESSFUL"),
