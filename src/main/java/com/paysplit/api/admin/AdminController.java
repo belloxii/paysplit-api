@@ -46,7 +46,7 @@ public class AdminController {
     }
 
     public record KycReviewDecisionRequest(
-            @NotBlank @Pattern(regexp = "(?i)APPROVE|REJECT") String decision,
+            @NotBlank @Pattern(regexp = "(?i)^(APPROVE|REJECT)$") String decision,
             @NotBlank @Size(max = 1000) String reason) {}
 
     @GetMapping("/overview")
