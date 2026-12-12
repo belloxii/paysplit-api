@@ -1,0 +1,108 @@
+package com.paysplit.api.admin;
+
+import com.paysplit.api.audit.AuditEventService;
+import com.paysplit.api.kyc.KycSessionEntity;
+import com.paysplit.api.kyc.KycSessionRepository;
+import com.paysplit.api.notifications.NotificationService;
+import com.paysplit.api.user.AppUser;
+import com.paysplit.api.user.AppUserRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class AdminKycReviewService {
+    private final AppUserRepository users;
+    private final KycSessionRepository sessions;
+    private final AuditEventService audit;
+    private final NotificationService notifications;
+
+    public AdminKycReviewService(AppUserRepository users, KycSessionRepository sessions,
+            AuditEventService audit, NotificationService notifications) {
+        this.users = users;
+        this.sessions = sessions;
+        this.audit = audit;
+        this.notifications = notifications;
+    }
+
+    @Transactional(readOnly = true)
+    public ReviewPage pendingReviews(String adminEmail, int page, int size) {
+        requireAdmin(adminEmail);
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Page must be zero or greater and size must be between 1 and 100.");
+        }
+        Page<KycSessionEntity> result = sessions.findAllByStatusOrderByCreatedAtAsc(
+                "NEEDS_REVIEW", PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "createdAt")));
+        List<ReviewItem> items = result.getContent().stream().map(session -> {
+            AppUser user = users.findById(session.getUserId()).orElse(null);
+            if (user == null) return null;
+            return new ReviewItem(session.getId(), user.getId(), user.getFullName(), user.getEmail(),
+                    session.getReferenceId(), session.getStatus(), session.getCreatedAt(),
+                    session.getCompletedAt());
+        }).filter(item -> item != null).toList();
+        return new ReviewPage(items, result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages());
+    }
+
+    @Transactional
+    public ReviewDecision decide(String adminEmail, UUID sessionId, String decision, String reason) {
+        AppUser admin = requireAdmin(adminEmail);
+        String normalizedDecision = decision == null ? "" : decision.trim().toUpperCase();
+        String normalizedReason = reason == null ? "" : reason.trim();
+        if (!normalizedDecision.equals("APPROVE") && !normalizedDecision.equals("REJECT")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Decision must be APPROVE or REJECT.");
+        }
+        if (normalizedReason.isBlank() || normalizedReason.length() > 1000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "A review reason between 1 and 1000 characters is required.");
+        }
+
+        KycSessionEntity session = sessions.findByIdForUpdate(sessionId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "KYC review not found."));
+        if (!"NEEDS_REVIEW".equals(session.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This KYC session is no longer awaiting manual review.");
+        }
+
+        String nextStatus = normalizedDecision.equals("APPROVE") ? "APPROVED" : "REJECTED";
+        session.recordAdminReview(admin.getId(), nextStatus, normalizedReason);
+        audit.record(admin.getId(), "KYC_SESSION", session.getId(), "ADMIN_KYC_REVIEW_DECIDED",
+                Map.of("targetUserId", session.getUserId().toString(),
+                        "decision", normalizedDecision, "reason", normalizedReason));
+
+        String title = normalizedDecision.equals("APPROVE")
+                ? "Identity verification approved" : "Identity verification not approved";
+        String body = normalizedDecision.equals("APPROVE")
+                ? "Your identity verification has been approved after manual compliance review. " + normalizedReason
+                : "Your identity verification was not approved after manual compliance review. " + normalizedReason;
+        notifications.create(session.getUserId(), "KYC", title, body);
+
+        return new ReviewDecision(session.getId(), session.getUserId(), nextStatus,
+                admin.getId(), session.getReviewedAt(), session.getReviewReason());
+    }
+
+    private AppUser requireAdmin(String email) {
+        AppUser admin = users.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        if (!"ADMIN".equalsIgnoreCase(admin.getRole())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Administrator access is required.");
+        }
+        return admin;
+    }
+
+    public record ReviewItem(UUID sessionId, UUID userId, String fullName, String email,
+            String referenceId, String status, Instant createdAt, Instant completedAt) {}
+    public record ReviewPage(List<ReviewItem> content, int page, int size,
+            long totalElements, int totalPages) {}
+    public record ReviewDecision(UUID sessionId, UUID userId, String status,
+            UUID reviewedBy, Instant reviewedAt, String reason) {}
+}
