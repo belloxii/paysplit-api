@@ -27,6 +27,9 @@ import com.paysplit.api.transfers.TransferRepository;
 import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
 import com.paysplit.api.wallet.WalletAccountRepository;
+import com.paysplit.api.wallet.SavingsWalletMetadataEntity;
+import com.paysplit.api.wallet.SavingsWalletMetadataRepository;
+import com.paysplit.api.wallet.WalletLedgerEntryRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -57,6 +60,8 @@ public class AdminService {
     private final AllocationRunRepository allocationRuns;
     private final AllocationEntryRepository allocationEntries;
     private final SalaryScheduleRepository salarySchedules;
+    private final SavingsWalletMetadataRepository savingsWalletMetadata;
+    private final WalletLedgerEntryRepository walletLedger;
     private final FlutterwavePaymentService flutterwave;
 
     public AdminService(AppUserRepository users, KycSessionRepository kyc,
@@ -66,7 +71,8 @@ public class AdminService {
             AllocationRuleRepository allocationRules,
             AuditEventService audit, PaymentIntentRepository paymentIntents,
             AllocationRunRepository allocationRuns, AllocationEntryRepository allocationEntries,
-            SalaryScheduleRepository salarySchedules, FlutterwavePaymentService flutterwave) {
+            SalaryScheduleRepository salarySchedules, SavingsWalletMetadataRepository savingsWalletMetadata,
+            WalletLedgerEntryRepository walletLedger, FlutterwavePaymentService flutterwave) {
         this.users = users;
         this.kyc = kyc;
         this.beneficiaries = beneficiaries;
@@ -81,6 +87,8 @@ public class AdminService {
         this.allocationRuns = allocationRuns;
         this.allocationEntries = allocationEntries;
         this.salarySchedules = salarySchedules;
+        this.savingsWalletMetadata = savingsWalletMetadata;
+        this.walletLedger = walletLedger;
         this.flutterwave = flutterwave;
     }
 
@@ -151,12 +159,27 @@ public class AdminService {
                 .map(t -> new TransferSummary(t.getId(), t.getAmountMinor(), t.getCurrency(),
                         t.getStatus(), t.getReference(), t.getCreatedAt())).toList();
         List<WalletSummary> walletSummaries = wallets.findAllByUserIdOrderByCreatedAtAsc(userId)
-                .stream().map(w -> new WalletSummary(w.getId(), w.getName(), w.getType(),
-                        w.getCurrency(), w.getBalanceMinor())).toList();
+                .stream().map(w -> {
+                    SavingsWalletMetadataEntity metadata = savingsWalletMetadata
+                            .findByWalletAccountIdAndUserIdAndArchivedFalse(w.getId(), userId).orElse(null);
+                    return new WalletSummary(w.getId(), w.getName(), w.getType(), w.getCurrency(),
+                            w.getBalanceMinor(), metadata == null ? null : metadata.getCategory(),
+                            metadata == null ? null : metadata.getTargetMinor(),
+                            metadata == null ? null : metadata.getDescription());
+                }).toList();
+        List<WalletActivitySummary> walletActivity = walletLedger.findTop100ByUserIdOrderByCreatedAtDesc(userId)
+                .stream().limit(20).map(entry -> new WalletActivitySummary(entry.getId(),
+                        walletSummaries.stream().filter(wallet -> wallet.id().equals(entry.getWalletAccountId()))
+                                .map(WalletSummary::name).findFirst().orElse("Wallet"),
+                        entry.getEntryType(), entry.getAmountMinor(), entry.getReferenceType(),
+                        entry.getDescription(), entry.getCreatedAt())).toList();
+        List<com.paysplit.api.rules.AllocationRuleEntity> userRuleEntities =
+                allocationRules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(userId);
+        SalaryScheduleEntity userSchedule = salarySchedules.findByUserId(userId).orElse(null);
         List<BeneficiarySummary> beneficiarySummaries = beneficiaries.findAllByUserIdOrderByCreatedAtDesc(userId)
-                .stream().map(this::beneficiarySummary).toList();
-        List<RuleSummary> ruleSummaries = allocationRules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(userId)
-                .stream().map(rule -> new RuleSummary(rule.getId(), rule.getName(), rule.getType().name(),
+                .stream().map(item -> beneficiarySummary(item, userRuleEntities, userSchedule)).toList();
+        List<RuleSummary> ruleSummaries = userRuleEntities.stream()
+                .map(rule -> new RuleSummary(rule.getId(), rule.getName(), rule.getType().name(),
                         rule.getValue(), rule.getCurrency(), rule.getPriority(), rule.isEnabled(),
                         rule.getDestinationType(), rule.getDestinationReference())).toList();
         VirtualAccountEntity salaryAccount = virtualAccounts
@@ -377,10 +400,16 @@ public class AdminService {
                 schedule == null ? null : schedule.getExpectedAmountMinor());
     }
 
-    private BeneficiarySummary beneficiarySummary(BeneficiaryEntity beneficiary) {
+    private BeneficiarySummary beneficiarySummary(BeneficiaryEntity beneficiary,
+            List<com.paysplit.api.rules.AllocationRuleEntity> userRules, SalaryScheduleEntity schedule) {
         String raw = beneficiaryCrypto.decrypt(beneficiary.getAccountNumberEncrypted());
+        boolean linkedToRule = userRules.stream().anyMatch(rule -> rule.isEnabled()
+                && "BENEFICIARY".equalsIgnoreCase(rule.getDestinationType())
+                && beneficiary.getId().toString().equals(rule.getDestinationReference()));
         return new BeneficiarySummary(beneficiary.getId(), beneficiary.getAccountName(),
-                beneficiary.getBankName(), maskAccount(raw), beneficiary.getCreatedAt());
+                beneficiary.getBankName(), maskAccount(raw), beneficiary.getCategory(),
+                linkedToRule && schedule != null ? schedule.getNextPayDate() : null,
+                beneficiary.getCreatedAt());
     }
 
     private String maskAccount(String accountNumber) {
@@ -422,10 +451,13 @@ public class AdminService {
             String status, Instant receivedAt) {}
     public record TransferSummary(UUID id, long amountMinor, String currency, String status,
             String reference, Instant createdAt) {}
-    public record WalletSummary(UUID id, String name, String type, String currency, long balanceMinor) {}
+    public record WalletSummary(UUID id, String name, String type, String currency, long balanceMinor,
+            String category, Long targetMinor, String description) {}
+    public record WalletActivitySummary(UUID id, String walletName, String entryType, long amountMinor,
+            String referenceType, String description, Instant createdAt) {}
     public record SalaryAccountSummary(String bankName, String maskedAccountNumber, String status) {}
     public record BeneficiarySummary(UUID id, String accountName, String bankName,
-            String maskedAccountNumber, Instant createdAt) {}
+            String maskedAccountNumber, String category, LocalDate nextSplitDate, Instant createdAt) {}
     public record RuleSummary(UUID id, String name, String type, long value, String currency,
             int priority, boolean enabled, String destinationType, String destinationReference) {}
     public record KycReviewSummary(String referenceId, String status, Instant completedAt,
