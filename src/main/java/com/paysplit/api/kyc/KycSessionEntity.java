@@ -22,6 +22,7 @@ public class KycSessionEntity {
     @Column(name = "reviewed_at") private Instant reviewedAt;
     @Column(name = "review_reason", length = 1000) private String reviewReason;
     @Column(name = "provider_status", length = 40) private String providerStatus;
+    @Column(name = "id_type", length = 20) private String idType;
     @Column(name = "provider_overall_status") private Boolean providerOverallStatus;
     @Column(name = "aml_status") private Boolean amlStatus;
     @Column(name = "identity_checks_passed") private Boolean identityChecksPassed;
@@ -38,10 +39,11 @@ public class KycSessionEntity {
             completedAt = Instant.now();
         }
     }
-    public void updateProviderSummary(String providerStatus, Boolean providerOverallStatus,
+    public void updateProviderSummary(String providerStatus, String idType, Boolean providerOverallStatus,
             Boolean amlStatus, Boolean identityChecksPassed, Boolean livenessPassed) {
         this.providerStatus = providerStatus == null ? null
                 : providerStatus.substring(0, Math.min(providerStatus.length(), 40));
+        this.idType = idType == null ? null : idType.substring(0, Math.min(idType.length(), 20)).toUpperCase(java.util.Locale.ROOT);
         this.providerOverallStatus = providerOverallStatus;
         this.amlStatus = amlStatus;
         this.identityChecksPassed = identityChecksPassed;
@@ -67,6 +69,7 @@ public class KycSessionEntity {
     public Instant getReviewedAt() { return reviewedAt; }
     public String getReviewReason() { return reviewReason; }
     public String getProviderStatus() { return providerStatus; }
+    public String getIdType() { return idType; }
     public Boolean getProviderOverallStatus() { return providerOverallStatus; }
     public Boolean getAmlStatus() { return amlStatus; }
     public Boolean getIdentityChecksPassed() { return identityChecksPassed; }
