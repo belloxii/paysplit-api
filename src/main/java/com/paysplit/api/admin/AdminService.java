@@ -206,7 +206,7 @@ public class AdminService {
                     skippedRules(deposit.id()));
         }).filter(item -> item != null).toList();
         return new UserDetail(summary(user), salarySummary, kycReview, recentDeposits,
-                recentTransfers, walletSummaries, beneficiarySummaries, ruleSummaries, splitRuns);
+                recentTransfers, walletSummaries, walletActivity, beneficiarySummaries, ruleSummaries, splitRuns);
     }
 
 
@@ -469,8 +469,9 @@ public class AdminService {
             List<SkippedRuleSummary> skippedRules) {}
     public record UserDetail(UserSummary user, SalaryAccountSummary salaryAccount, KycReviewSummary kycReview,
             List<DepositSummary> recentDeposits, List<TransferSummary> recentTransfers,
-            List<WalletSummary> wallets, List<BeneficiarySummary> beneficiaries,
-            List<RuleSummary> rules, List<SplitRunSummary> splitRuns) {}
+            List<WalletSummary> wallets, List<WalletActivitySummary> walletActivity,
+            List<BeneficiarySummary> beneficiaries, List<RuleSummary> rules,
+            List<SplitRunSummary> splitRuns) {}
     public record PaymentOperation(UUID id, UUID userId, String txRef, long amountMinor,
             String currency, String status, String providerTransactionId,
             Instant createdAt, Instant updatedAt, String reconciliationStatus,
