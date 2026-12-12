@@ -10,6 +10,6 @@ public record KycSessionResponse(
             String widgetId, String appId, String publicKey) {
         return new KycSessionResponse(entity.getId(), entity.getReferenceId(),
                 entity.getStatus(), entity.getCreatedAt(), widgetId, appId, publicKey,
-                entity.getEncryptedNin() != null && !entity.getEncryptedNin().isBlank());
+                entity.isNinCaptured());
     }
 }
