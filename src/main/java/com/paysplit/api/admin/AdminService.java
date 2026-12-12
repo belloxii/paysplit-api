@@ -177,7 +177,7 @@ public class AdminService {
         List<com.paysplit.api.rules.AllocationRuleEntity> userRuleEntities =
                 allocationRules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(userId);
         SalaryScheduleEntity userSchedule = salarySchedules.findByUserId(userId).orElse(null);
-        List<BeneficiarySummary> beneficiarySummaries = beneficiaries.findAllByUserIdOrderByCreatedAtDesc(userId)
+        List<BeneficiarySummary> beneficiarySummaries = beneficiaries.findAllByUserIdAndArchivedFalseOrderByCreatedAtDesc(userId)
                 .stream().map(item -> beneficiarySummary(item, userRuleEntities, userSchedule)).toList();
         List<RuleSummary> ruleSummaries = userRuleEntities.stream()
                 .map(rule -> new RuleSummary(rule.getId(), rule.getName(), rule.getType().name(),

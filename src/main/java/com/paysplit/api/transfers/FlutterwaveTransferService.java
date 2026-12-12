@@ -93,8 +93,7 @@ public class FlutterwaveTransferService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Complete identity verification before initiating a payout.");
         }
-        BeneficiaryEntity beneficiary = beneficiaries.findById(request.beneficiaryId())
-                .filter(item -> item.getUserId().equals(user.getId()))
+        BeneficiaryEntity beneficiary = beneficiaries.findByIdAndUserIdAndArchivedFalse(request.beneficiaryId(), user.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Beneficiary not found."));
 
         String key = idempotencyKey.trim();

@@ -14,6 +14,9 @@ public interface TransferRepository extends JpaRepository<TransferEntity, UUID> 
     Optional<TransferEntity> findByUserIdAndIdempotencyKey(UUID userId, String idempotencyKey);
     Optional<TransferEntity> findByReference(String reference);
     List<TransferEntity> findAllByUserIdOrderByCreatedAtDesc(UUID userId);
+    org.springframework.data.domain.Page<TransferEntity> findAllByUserIdAndBeneficiaryIdOrderByCreatedAtDesc(
+            UUID userId, UUID beneficiaryId, Pageable pageable);
+    boolean existsByUserIdAndBeneficiaryIdAndStatusIn(UUID userId, UUID beneficiaryId, List<String> statuses);
     Page<TransferEntity> findAllByUserIdOrderByCreatedAtDesc(UUID userId, Pageable pageable);
 
     @Query("""

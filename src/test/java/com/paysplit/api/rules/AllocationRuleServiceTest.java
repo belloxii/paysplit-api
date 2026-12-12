@@ -33,7 +33,7 @@ class AllocationRuleServiceTest {
         var beneficiaryId = UUID.randomUUID();
         when(users.findByEmailIgnoreCaseForUpdate("user@example.test")).thenReturn(Optional.of(user));
         when(user.getId()).thenReturn(userId);
-        when(beneficiaries.findByIdAndUserId(beneficiaryId, userId)).thenReturn(Optional.of(beneficiary));
+        when(beneficiaries.findByIdAndUserIdAndArchivedFalse(beneficiaryId, userId)).thenReturn(Optional.of(beneficiary));
         when(rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(userId)).thenReturn(List.of(
                 new AllocationRuleEntity(userId, "Existing family transfer", AllocationRuleType.FIXED,
                         10000, 4, true, "BENEFICIARY", beneficiaryId.toString())));

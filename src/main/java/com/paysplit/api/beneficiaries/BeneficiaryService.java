@@ -2,13 +2,19 @@ package com.paysplit.api.beneficiaries;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.paysplit.api.audit.AuditEventService;
-import com.paysplit.api.kyc.KycSessionRepository;
+import com.paysplit.api.common.PageResponse;
+import com.paysplit.api.rules.AllocationRuleEntity;
+import com.paysplit.api.rules.AllocationRuleRepository;
+import com.paysplit.api.transfers.TransferResponse;
+import com.paysplit.api.transfers.TransferRepository;
 import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,20 +26,22 @@ import org.springframework.web.server.ResponseStatusException;
 public class BeneficiaryService {
     private final AppUserRepository users;
     private final BeneficiaryRepository beneficiaries;
-    private final KycSessionRepository kycSessions;
     private final BeneficiaryDataCrypto crypto;
     private final AuditEventService auditEvents;
+    private final AllocationRuleRepository rules;
+    private final TransferRepository transfers;
     private final RestClient client;
     private final String secretKey;
 
     public BeneficiaryService(AppUserRepository users, BeneficiaryRepository beneficiaries,
-            KycSessionRepository kycSessions, BeneficiaryDataCrypto crypto,
-            AuditEventService auditEvents, RestClient.Builder builder,
+            BeneficiaryDataCrypto crypto, AuditEventService auditEvents,
+            AllocationRuleRepository rules, TransferRepository transfers,
+            RestClient.Builder builder,
             @Value("${app.flutterwave.base-url:https://api.flutterwave.com/v3}") String baseUrl,
             @Value("${app.flutterwave.secret-key:}") String secretKey) {
-        this.users = users; this.beneficiaries = beneficiaries; this.kycSessions = kycSessions;
-        this.crypto = crypto; this.auditEvents = auditEvents; this.client = builder.baseUrl(baseUrl).build();
-        this.secretKey = secretKey;
+        this.users = users; this.beneficiaries = beneficiaries; this.crypto = crypto;
+        this.auditEvents = auditEvents; this.rules = rules; this.transfers = transfers;
+        this.client = builder.baseUrl(baseUrl).build(); this.secretKey = secretKey;
     }
 
     public List<BankResponse> banks() {
@@ -63,22 +71,29 @@ public class BeneficiaryService {
         return resolveAccount(request);
     }
 
+    /**
+     * Beneficiary details are configuration, not money movement. The PRD permits
+     * users to prepare destinations before KYC; payout execution remains KYC-gated
+     * by the transfer service.
+     */
     @Transactional
     public BeneficiaryResponse create(String email, ResolveBeneficiaryRequest request) {
         requireConfigured();
         AppUser user = users.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-        String kycStatus = kycSessions.findFirstByUserIdOrderByCreatedAtDesc(user.getId())
-                .map(session -> session.getStatus()).orElse("NOT_STARTED");
-        if (!"APPROVED".equals(kycStatus)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Complete identity verification before adding a bank beneficiary.");
-        }
-
         ResolveBeneficiaryResponse resolved = resolveAccount(request);
         String hash = crypto.hash(user.getId() + ":" + resolved.bankCode() + ":" + resolved.accountNumber());
         var existing = beneficiaries.findByUserIdAndAccountHash(user.getId(), hash);
-        if (existing.isPresent()) return response(existing.get());
+        if (existing.isPresent()) {
+            BeneficiaryEntity prior = existing.get();
+            if (prior.isArchived()) {
+                prior.restore();
+                prior.updateDetails(request.category(), request.narration());
+                auditEvents.record(user.getId(), "BENEFICIARY", prior.getId(), "BENEFICIARY_RESTORED",
+                        Map.of("bankCode", prior.getBankCode()));
+            }
+            return response(prior);
+        }
 
         try {
             JsonNode providerResponse = client.post().uri("/beneficiaries")
@@ -97,10 +112,10 @@ public class BeneficiaryService {
             }
             BeneficiaryEntity entity = beneficiaries.save(new BeneficiaryEntity(user.getId(),
                     providerId, resolved.bankCode(), resolved.bankName(), resolved.accountName(),
-                    hash, crypto.encrypt(resolved.accountNumber()), request.category()));
+                    hash, crypto.encrypt(resolved.accountNumber()), request.category(), request.narration()));
             auditEvents.record(user.getId(), "BENEFICIARY", entity.getId(), "BENEFICIARY_CREATED",
                     Map.of("provider", "FLUTTERWAVE", "providerId", providerId,
-                            "bankCode", resolved.bankCode()));
+                            "bankCode", resolved.bankCode(), "category", entity.getCategory()));
             return response(entity);
         } catch (RestClientException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unable to save the verified beneficiary.", exception);
@@ -109,10 +124,75 @@ public class BeneficiaryService {
 
     @Transactional(readOnly = true)
     public List<BeneficiaryResponse> list(String email) {
-        var user = users.findByEmailIgnoreCase(email)
+        AppUser user = users.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-        return beneficiaries.findAllByUserIdOrderByCreatedAtDesc(user.getId()).stream()
+        return beneficiaries.findAllByUserIdAndArchivedFalseOrderByCreatedAtDesc(user.getId()).stream()
                 .map(this::response).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public BeneficiaryDetail detail(String email, UUID beneficiaryId) {
+        AppUser user = requireUser(email);
+        BeneficiaryEntity beneficiary = findOwned(beneficiaryId, user.getId());
+        AllocationRuleEntity rule = rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(user.getId()).stream()
+                .filter(item -> "BENEFICIARY".equalsIgnoreCase(item.getDestinationType())
+                        && beneficiaryId.toString().equals(item.getDestinationReference()))
+                .findFirst().orElse(null);
+        LinkedRule linkedRule = rule == null ? null : new LinkedRule(rule.getId(), rule.getName(),
+                rule.getType().name(), rule.getValue(), rule.getCurrency(), rule.getPriority(), rule.isEnabled());
+        return new BeneficiaryDetail(response(beneficiary), linkedRule);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<TransferResponse> transferHistory(String email, UUID beneficiaryId, int page, int size) {
+        if (page < 0 || size < 1 || size > 50) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page must be zero or greater and size must be between 1 and 50.");
+        }
+        AppUser user = requireUser(email);
+        findOwned(beneficiaryId, user.getId());
+        var result = transfers.findAllByUserIdAndBeneficiaryIdOrderByCreatedAtDesc(
+                user.getId(), beneficiaryId, PageRequest.of(page, size));
+        return PageResponse.from(result.map(TransferResponse::from));
+    }
+
+    @Transactional
+    public BeneficiaryResponse update(String email, UUID beneficiaryId, BeneficiaryUpdateRequest request) {
+        AppUser user = requireUser(email);
+        BeneficiaryEntity beneficiary = findOwned(beneficiaryId, user.getId());
+        if (beneficiary.isArchived()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "An archived beneficiary cannot be edited.");
+        }
+        beneficiary.updateDetails(request.category(), request.narration());
+        auditEvents.record(user.getId(), "BENEFICIARY", beneficiaryId, "BENEFICIARY_UPDATED",
+                Map.of("category", beneficiary.getCategory()));
+        return response(beneficiary);
+    }
+
+    @Transactional
+    public void archive(String email, UUID beneficiaryId) {
+        AppUser user = requireUser(email);
+        BeneficiaryEntity beneficiary = findOwned(beneficiaryId, user.getId());
+        if (beneficiary.isArchived()) return;
+        boolean linkedRule = rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(user.getId()).stream()
+                .anyMatch(rule -> "BENEFICIARY".equalsIgnoreCase(rule.getDestinationType())
+                        && beneficiaryId.toString().equals(rule.getDestinationReference()));
+        if (linkedRule) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Delete or reconfigure the linked split rule before removing this beneficiary.");
+        }
+        if (transfers.existsByUserIdAndBeneficiaryIdAndStatusIn(user.getId(), beneficiaryId,
+                List.of("INITIATED", "PENDING", "PENDING_REVIEW"))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This beneficiary has a pending transfer. Wait for reconciliation before removing it.");
+        }
+        beneficiary.archive();
+        auditEvents.record(user.getId(), "BENEFICIARY", beneficiaryId, "BENEFICIARY_ARCHIVED",
+                Map.of("bankCode", beneficiary.getBankCode(), "historicalTransfersRetained", true));
+    }
+
+    private BeneficiaryEntity findOwned(UUID id, UUID userId) {
+        return beneficiaries.findByIdAndUserId(id, userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Beneficiary not found."));
     }
 
     private ResolveBeneficiaryResponse resolveAccount(ResolveBeneficiaryRequest request) {
@@ -144,9 +224,18 @@ public class BeneficiaryService {
         return BeneficiaryResponse.from(entity, "••••••" + accountNumber.substring(Math.max(0, accountNumber.length() - 4)));
     }
 
+    private AppUser requireUser(String email) {
+        return users.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+    }
+
     private void requireConfigured() {
         if (secretKey == null || secretKey.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Flutterwave is not configured.");
         }
     }
+
+    public record BeneficiaryDetail(BeneficiaryResponse beneficiary, LinkedRule linkedRule) {}
+    public record LinkedRule(UUID id, String name, String type, long value, String currency,
+            int priority, boolean enabled) {}
 }

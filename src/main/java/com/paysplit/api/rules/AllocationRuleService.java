@@ -102,7 +102,7 @@ public class AllocationRuleService {
     private void validateDestination(UUID userId, String type, String reference) {
         if ("BENEFICIARY".equals(type)) {
             UUID id = parseReference(reference, "A beneficiary must be selected for beneficiary payout rules.");
-            if (beneficiaries.findByIdAndUserId(id, userId).isEmpty())
+            if (beneficiaries.findByIdAndUserIdAndArchivedFalse(id, userId).isEmpty())
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The selected beneficiary does not belong to this account.");
             return;
         }
