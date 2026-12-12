@@ -53,7 +53,7 @@ public interface DepositRepository extends JpaRepository<DepositEntity, UUID> {
             @Param("from") Instant from, @Param("to") Instant to, Pageable pageable);
 
 
-    @Query("""
+    @Query(value = """
             select d from DepositEntity d, AppUser u
             where d.userId = u.id
               and d.source = 'FLUTTERWAVE'
@@ -65,6 +65,18 @@ public interface DepositRepository extends JpaRepository<DepositEntity, UUID> {
               and (:from is null or d.receivedAt >= :from)
               and (:to is null or d.receivedAt < :to)
             order by d.receivedAt desc
+            """,
+            countQuery = """
+            select count(d) from DepositEntity d, AppUser u
+            where d.userId = u.id
+              and d.source = 'FLUTTERWAVE'
+              and (:status is null or :status = '' or lower(d.status) = lower(:status))
+              and (:query is null or :query = ''
+                   or lower(coalesce(d.externalReference, '')) like lower(concat('%', :query, '%'))
+                   or lower(u.fullName) like lower(concat('%', :query, '%'))
+                   or lower(u.email) like lower(concat('%', :query, '%')))
+              and (:from is null or d.receivedAt >= :from)
+              and (:to is null or d.receivedAt < :to)
             """)
     Page<DepositEntity> searchAdminSalaryDeposits(@Param("status") String status,
             @Param("query") String query, @Param("from") Instant from,
