@@ -158,7 +158,7 @@ public class AdminService {
         PaymentIntentEntity intent = paymentIntents.findById(intentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment intent not found."));
         PaymentIntentResponse verified = flutterwave.reconcileForAdmin(intentId);
-        DepositEntity deposit = deposits.findBySourceAndExternalReference("FLUTTERWAVE", intent.getTxRef()).orElse(null);
+        DepositEntity deposit = deposits.findByExternalReference(intent.getTxRef()).orElse(null);
         audit.record(adminUser.getId(), "PAYMENT_INTENT", intentId, "ADMIN_PAYMENT_RECONCILED",
                 Map.of("txRef", intent.getTxRef(), "providerTransactionId",
                         intent.getProviderTransactionId() == null ? "" : intent.getProviderTransactionId(),
