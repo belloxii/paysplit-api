@@ -368,7 +368,7 @@ public class AdminService {
         long totalSalaryPaidMinor = deposits.sumAmountMinorByUserIdAndSourceAndStatus(
                 user.getId(), "FLUTTERWAVE", "SUCCESSFUL");
         return new UserSummary(user.getId(), user.getFullName(), user.getEmail(),
-                user.getCreatedAt(), user.getCountryCode(), status,
+                user.getCreatedAt(), user.getCountryCode(), user.getPhone(), status,
                 virtualAccounts.countByUserId(user.getId()) > 0, eligible, reason,
                 salaryAccount == null ? null : salaryAccount.getBankName(),
                 salaryAccount == null ? null : maskAccount(salaryAccount.getAccountNumber()),
@@ -408,7 +408,7 @@ public class AdminService {
             long pendingVerification, long successfulDeposits, long verifiedSalaryTotalMinor,
             long salaryRecipients, long pendingTransfers, long failedTransfers) {}
     public record UserSummary(UUID id, String fullName, String email, Instant createdAt,
-            String countryCode, String kycStatus, boolean temporaryFundingAccountRecordExists,
+            String countryCode, String phone, String kycStatus, boolean temporaryFundingAccountRecordExists,
             boolean eligibleForAdminPayIn, String eligibilityReason, String salaryAccountBankName,
             String salaryAccountMaskedNumber, String salaryAccountStatus, long totalSalaryPaidMinor,
             LocalDate expectedSalaryDate, Long expectedSalaryAmountMinor) {}
