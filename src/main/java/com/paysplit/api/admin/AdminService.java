@@ -220,6 +220,8 @@ public class AdminService {
                 PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
         List<AdminSalaryPayIn> content = result.getContent().stream().map(intent -> {
             AppUser target = users.findById(intent.getUserId()).orElse(null);
+            AppUser initiator = intent.getAdminInitiatedBy() == null ? null
+                    : users.findById(intent.getAdminInitiatedBy()).orElse(null);
             DepositEntity deposit = deposits.findByExternalReference(intent.getTxRef()).orElse(null);
             AllocationRunEntity run = deposit == null ? null
                     : allocationRuns.findByDepositId(deposit.getId()).orElse(null);
@@ -233,6 +235,8 @@ public class AdminService {
             return new AdminSalaryPayIn(paymentOperation(intent),
                     target == null ? "Unknown user" : target.getFullName(),
                     target == null ? "" : target.getEmail(),
+                    initiator == null ? "Unknown administrator" : initiator.getFullName(),
+                    initiator == null ? "" : initiator.getEmail(),
                     run == null ? (deposit == null ? "AWAITING_PAYMENT" : "PENDING_SPLIT") : run.getStatus(),
                     run == null ? 0 : run.getTotalAllocatedMinor(),
                     run == null ? intent.getAmountMinor() : run.getRemainingMinor(),
@@ -396,9 +400,9 @@ public class AdminService {
     public record AllocationSummary(UUID ruleId, String destinationName, String destinationType,
             long amountMinor, String currency, String status, UUID transferId) {}
     public record AdminSalaryPayIn(PaymentOperation payment, String targetUserName,
-            String targetUserEmail, String runStatus, long totalAllocatedMinor,
-            long remainingMinor, List<AllocationSummary> allocations,
-            List<SkippedRuleSummary> skippedRules) {}
+            String targetUserEmail, String initiatedByAdminName, String initiatedByAdminEmail,
+            String runStatus, long totalAllocatedMinor, long remainingMinor,
+            List<AllocationSummary> allocations, List<SkippedRuleSummary> skippedRules) {}
     public record SkippedRuleSummary(String ruleId, String name, long requestedAmountMinor, String reason) {}
     public record AdminSalaryPayInPage(List<AdminSalaryPayIn> content, int page, int size,
             long totalElements, int totalPages) {}
