@@ -79,16 +79,17 @@ public class AdminController {
     }
 
     @GetMapping("/overview")
-    public AdminService.Overview overview() {
-        return admin.overview();
+    public AdminService.Overview overview(@AuthenticationPrincipal UserDetails principal) {
+        return admin.overview(principal.getUsername());
     }
 
     @GetMapping("/users")
     public AdminService.UserPage users(
+            @AuthenticationPrincipal UserDetails principal,
             @RequestParam(defaultValue = "") String query,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return admin.users(query, page, size);
+        return admin.users(principal.getUsername(), query, page, size);
     }
 
     @GetMapping("/users/{userId}")
