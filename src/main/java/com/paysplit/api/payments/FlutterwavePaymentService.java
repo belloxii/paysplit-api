@@ -28,6 +28,7 @@ public class FlutterwavePaymentService {
     private final RestClient client;
     private final String secretKey;
     private final String redirectUrl;
+    private final String frontendUrl;
 
     public FlutterwavePaymentService(
             AppUserRepository users,
@@ -37,7 +38,8 @@ public class FlutterwavePaymentService {
             RestClient.Builder builder,
             @Value("${app.flutterwave.base-url:https://api.flutterwave.com/v3}") String baseUrl,
             @Value("${app.flutterwave.secret-key:}") String secretKey,
-            @Value("${app.flutterwave.redirect-url:}") String redirectUrl) {
+            @Value("${app.flutterwave.redirect-url:}") String redirectUrl,
+            @Value("${app.frontend-url:http://localhost:3000}") String frontendUrl) {
         this.users = users;
         this.intents = intents;
         this.virtualAccounts = virtualAccounts;
@@ -45,6 +47,7 @@ public class FlutterwavePaymentService {
         this.client = builder.baseUrl(baseUrl).build();
         this.secretKey = secretKey;
         this.redirectUrl = redirectUrl;
+        this.frontendUrl = frontendUrl;
     }
 
     @Transactional
