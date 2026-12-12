@@ -80,7 +80,7 @@ public class FlutterwavePaymentService {
                 "tx_ref", txRef,
                 "amount", BigDecimal.valueOf(request.amountMinor(), 2),
                 "currency", "NGN",
-                "redirect_url", redirectUrl,
+                "redirect_url", frontendUrl.replaceAll("/+$", "") + "/admin/salary-payins/return",
                 "customer", customer,
                 "customizations", Map.of("title", "PaySplit deposit", "description", "Fund your PaySplit account"),
                 "meta", Map.of("paysplit_intent_id", intent.getId().toString())
@@ -191,6 +191,20 @@ public class FlutterwavePaymentService {
         AppUser user = requireUser(email);
         PaymentIntentEntity intent = intents.findByTxRefAndUserId(txRef, user.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment reference not found."));
+        return verify(intent, transactionId);
+    }
+
+
+    @Transactional
+    public PaymentIntentResponse verifyAdminSalaryPayIn(String adminEmail, String txRef, long transactionId) {
+        AppUser admin = requireUser(adminEmail);
+        if (!"ADMIN".equalsIgnoreCase(admin.getRole())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Administrator access is required.");
+        }
+        PaymentIntentEntity intent = intents.findByTxRef(txRef)
+                .filter(item -> admin.getId().equals(item.getAdminInitiatedBy()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Administrator salary pay-in reference not found."));
         return verify(intent, transactionId);
     }
 
