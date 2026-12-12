@@ -2,6 +2,7 @@ package com.paysplit.api.payments;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.paysplit.api.kyc.KycSessionRepository;
+import com.paysplit.api.beneficiaries.BeneficiaryDataCrypto;
 import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
 import java.nio.charset.StandardCharsets;
@@ -24,14 +25,15 @@ public class FlutterwaveVirtualAccountService {
     private final AppUserRepository users;
     private final VirtualAccountRepository accounts;
     private final KycSessionRepository kycSessions;
+    private final BeneficiaryDataCrypto dataCrypto;
     private final RestClient client;
     private final String secretKey;
 
     public FlutterwaveVirtualAccountService(AppUserRepository users, VirtualAccountRepository accounts,
-            KycSessionRepository kycSessions, RestClient.Builder builder,
+            KycSessionRepository kycSessions, BeneficiaryDataCrypto dataCrypto, RestClient.Builder builder,
             @Value("${app.flutterwave.base-url:https://api.flutterwave.com/v3}") String baseUrl,
             @Value("${app.flutterwave.secret-key:}") String secretKey) {
-        this.users = users; this.accounts = accounts; this.kycSessions = kycSessions;
+        this.users = users; this.accounts = accounts; this.kycSessions = kycSessions; this.dataCrypto = dataCrypto;
         this.client = builder.baseUrl(baseUrl).build(); this.secretKey = secretKey;
     }
 
@@ -93,32 +95,37 @@ public class FlutterwaveVirtualAccountService {
      * returned, or included in application error messages.
      */
     @Transactional
-    public VirtualAccountResponse createPermanent(String email, String idempotencyKey,
-            CreatePermanentVirtualAccountRequest request) {
+    public VirtualAccountResponse createPermanent(String email, String idempotencyKey) {
         requireConfigured();
         String key = validateIdempotencyKey(idempotencyKey);
-        if (!request.consent()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Consent is required before sending an identity number to Flutterwave.");
-        }
         AppUser user = users.findByEmailIgnoreCaseForUpdate(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         if (!"NG".equalsIgnoreCase(user.getCountryCode())) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Permanent NGN collection accounts are currently available for Nigerian profiles only.");
         }
-        boolean approved = kycSessions.findFirstByUserIdOrderByCreatedAtDesc(user.getId())
-                .map(session -> "APPROVED".equals(session.getStatus())).orElse(false);
+        var kycSession = kycSessions.findFirstByUserIdOrderByCreatedAtDesc(user.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Complete identity verification before creating a permanent collection account."));
+        boolean approved = "APPROVED".equals(kycSession.getStatus());
         if (!approved) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Complete and pass identity verification before creating a permanent collection account.");
+        }
+        if (!kycSession.hasNinConsent() || kycSession.getEncryptedNin() == null || kycSession.getEncryptedNin().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Your NIN consent or securely stored NIN is unavailable. Please complete identity verification again.");
+        }
+        if (Boolean.FALSE.equals(kycSession.getNinMatchesDojah())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "The NIN entered in PaySplit did not match the NIN returned by Dojah. Contact support before generating an account.");
         }
         if (user.getPhone() == null || user.getPhone().isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Add a phone number to your profile before creating a collection account.");
         }
 
-        String fingerprint = fingerprint(user.getId(), request.identityType());
+        String fingerprint = fingerprint(user.getId(), "NIN");
         var byKey = accounts.findByUserIdAndIdempotencyKey(user.getId(), key);
         if (byKey.isPresent()) {
             VirtualAccountEntity prior = byKey.get();
@@ -149,7 +156,7 @@ public class FlutterwaveVirtualAccountService {
         body.put("amount", 0);
         body.put("is_permanent", true);
         body.put("narration", "PaySplit salary collection");
-        body.put(request.identityType().equals("BVN") ? "bvn" : "nin", request.identityNumber());
+        body.put("nin", dataCrypto.decrypt(kycSession.getEncryptedNin()));
 
         try {
             JsonNode response = client.post().uri("/virtual-account-numbers")
