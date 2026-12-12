@@ -486,6 +486,12 @@ public class AdminService {
         return "••••" + accountNumber.substring(Math.max(0, accountNumber.length() - 4));
     }
 
+    @Transactional(readOnly = true)
+    public AdminAccess verifyAccess(String adminEmail) {
+        requireAdmin(adminEmail);
+        return new AdminAccess(true);
+    }
+
     private AppUser requireAdmin(String email) {
         AppUser user = users.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
@@ -502,7 +508,7 @@ public class AdminService {
         }
     }
 
-    public record Overview(long totalUsers, long approvedUsers, long unverifiedUsers,
+    public record AdminAccess(boolean allowed) {}\n    public record Overview(long totalUsers, long approvedUsers, long unverifiedUsers,
             long pendingVerification, long successfulDeposits, long verifiedSalaryTotalMinor,
             long salaryRecipients, long pendingTransfers, long failedTransfers) {}
     public record UserSummary(UUID id, String fullName, String email, Instant createdAt,
