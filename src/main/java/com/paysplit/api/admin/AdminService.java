@@ -143,7 +143,8 @@ public class AdminService {
                             entry.getDestinationType(), entry.getAmountMinor(), entry.getCurrency(),
                             entry.getStatus(), entry.getTransferId())).toList();
             return new SplitRunSummary(deposit.id(), deposit.amountMinor(), run.getTotalAllocatedMinor(),
-                    run.getRemainingMinor(), run.getStatus(), deposit.receivedAt(), allocations);
+                    run.getRemainingMinor(), run.getStatus(), deposit.receivedAt(), allocations,
+                    skippedRules(deposit.id()));
         }).filter(item -> item != null).toList();
         return new UserDetail(summary(user), salarySummary, kycReview, recentDeposits,
                 recentTransfers, walletSummaries, beneficiarySummaries, ruleSummaries, splitRuns);
@@ -206,13 +207,14 @@ public class AdminService {
                                     entry.getDestinationType(), entry.getAmountMinor(), entry.getCurrency(),
                                     entry.getStatus(), entry.getTransferId()))
                             .toList();
+            List<SkippedRuleSummary> skippedRules = deposit == null ? List.of() : skippedRules(deposit.getId());
             return new AdminSalaryPayIn(paymentOperation(intent),
                     target == null ? "Unknown user" : target.getFullName(),
                     target == null ? "" : target.getEmail(),
                     run == null ? (deposit == null ? "AWAITING_PAYMENT" : "PENDING_SPLIT") : run.getStatus(),
                     run == null ? 0 : run.getTotalAllocatedMinor(),
                     run == null ? intent.getAmountMinor() : run.getRemainingMinor(),
-                    allocations);
+                    allocations, skippedRules);
         }).toList();
         return new AdminSalaryPayInPage(content, result.getNumber(), result.getSize(),
                 result.getTotalElements(), result.getTotalPages());
@@ -252,6 +254,21 @@ public class AdminService {
                         "depositLinked", deposit != null));
         PaymentIntentEntity refreshed = paymentIntents.findById(intentId).orElseThrow();
         return paymentOperation(refreshed);
+    }
+
+
+    private List<SkippedRuleSummary> skippedRules(UUID depositId) {
+        Object raw = audit.latestDetails("DEPOSIT", depositId).get("skippedRules");
+        if (!(raw instanceof List<?> items)) return List.of();
+        return items.stream().filter(Map.class::isInstance).map(item -> {
+            Map<?, ?> values = (Map<?, ?>) item;
+            Object requested = values.get("requestedAmountMinor");
+            return new SkippedRuleSummary(
+                    values.get("ruleId") == null ? "" : String.valueOf(values.get("ruleId")),
+                    values.get("name") == null ? "Unnamed rule" : String.valueOf(values.get("name")),
+                    requested instanceof Number number ? number.longValue() : 0L,
+                    values.get("reason") == null ? "Not allocated" : String.valueOf(values.get("reason")));
+        }).toList();
     }
 
     private PaymentOperation paymentOperation(PaymentIntentEntity intent) {
@@ -343,7 +360,8 @@ public class AdminService {
     public record KycReviewSummary(String referenceId, String status, Instant completedAt,
             Instant reviewedAt, String reviewReason) {}
     public record SplitRunSummary(UUID depositId, long salaryAmountMinor, long allocatedMinor,
-            long remainingMinor, String status, Instant createdAt, List<AllocationSummary> allocations) {}
+            long remainingMinor, String status, Instant createdAt, List<AllocationSummary> allocations,
+            List<SkippedRuleSummary> skippedRules) {}
     public record UserDetail(UserSummary user, SalaryAccountSummary salaryAccount, KycReviewSummary kycReview,
             List<DepositSummary> recentDeposits, List<TransferSummary> recentTransfers,
             List<WalletSummary> wallets, List<BeneficiarySummary> beneficiaries,
@@ -357,7 +375,9 @@ public class AdminService {
             long amountMinor, String currency, String status, UUID transferId) {}
     public record AdminSalaryPayIn(PaymentOperation payment, String targetUserName,
             String targetUserEmail, String runStatus, long totalAllocatedMinor,
-            long remainingMinor, List<AllocationSummary> allocations) {}
+            long remainingMinor, List<AllocationSummary> allocations,
+            List<SkippedRuleSummary> skippedRules) {}
+    public record SkippedRuleSummary(String ruleId, String name, long requestedAmountMinor, String reason) {}
     public record AdminSalaryPayInPage(List<AdminSalaryPayIn> content, int page, int size,
             long totalElements, int totalPages) {}
     public record PaymentIntentPage(List<PaymentOperation> content, int page, int size,
