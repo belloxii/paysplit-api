@@ -45,7 +45,7 @@ class FlutterwavePaymentIdempotencyTest {
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("""
                         {"status":"success","data":{"tx_ref":"PS-VERIFY-ONCE",
-                        "currency":"NGN","amount":"1250.50","status":"successful"}}
+                        "currency":"NGN","amount":1250.50,"status":"successful"}}
                         """, MediaType.APPLICATION_JSON));
 
         FlutterwavePaymentService service = new FlutterwavePaymentService(
