@@ -46,7 +46,7 @@ public class DojahKycService {
     }
 
     @Transactional
-    public KycSessionResponse startOrResume(String email, String nin, boolean consent) {
+    public KycSessionResponse startOrResume(String email, String identityType, String identityNumber, boolean consent) {
         requireConfigured();
         AppUser user = requireUser(email);
         KycSessionEntity session = sessions
@@ -60,7 +60,7 @@ public class DojahKycService {
                             java.util.Map.of("provider", "DOJAH", "referenceId", reference));
                     return created;
                 });
-        session.captureNin(dataCrypto.encrypt(nin), consent);
+        session.captureIdentity(dataCrypto.encrypt(identityNumber), identityType, consent);
         return KycSessionResponse.from(session, widgetId, appId, publicKey);
     }
 
@@ -95,8 +95,8 @@ public class DojahKycService {
         Boolean identityPassed = identityChecksPassed(payload.path("data"));
         Boolean livenessPassed = booleanValue(payload.path("data").path("selfie").path("status"));
         String idType = payload.path("id_type").asText(null);
-        Boolean ninMatchesDojah = compareNinFromWebhook(payload, idType, session);
-        if (ninMatchesDojah != null) session.recordNinWebhookMatch(ninMatchesDojah);
+        Boolean identityMatchesDojah = compareIdentityFromWebhook(payload, idType, session);
+        if (identityMatchesDojah != null) session.recordIdentityWebhookMatch(identityMatchesDojah);
 
         // Provider evidence may arrive again after the session entered NEEDS_REVIEW.
         // Refresh the safe summary on every valid webhook, but never let a replay
@@ -129,27 +129,28 @@ public class DojahKycService {
 
 
     /**
-     * Search only documented-looking NIN/identity-number keys. The supplied value
-     * is compared in memory and never persisted, returned, or logged. A missing
-     * provider identifier remains unknown (null), not a mismatch.
+     * Compare the selected identity number against matching identity fields in
+     * Dojah's webhook. The candidate value is only handled in memory.
      */
-    private Boolean compareNinFromWebhook(JsonNode payload, String idType, KycSessionEntity session) {
-        if (session.getEncryptedNin() == null || session.getEncryptedNin().isBlank()) return null;
-        String captured = dataCrypto.decrypt(session.getEncryptedNin());
+    private Boolean compareIdentityFromWebhook(JsonNode payload, String providerIdType, KycSessionEntity session) {
+        String encrypted = session.getEncryptedIdentityNumber();
+        if (encrypted == null || encrypted.isBlank()) return null;
+        String selectedType = session.getCapturedIdentityType();
+        if (providerIdType != null && !providerIdType.isBlank()
+                && !selectedType.equalsIgnoreCase(providerIdType)) return false;
+        String captured = dataCrypto.decrypt(encrypted);
         List<String> candidates = new ArrayList<>();
-        collectNinCandidates(payload, idType, candidates);
+        collectIdentityCandidates(payload, selectedType, candidates);
         if (candidates.isEmpty()) return null;
         for (String candidate : candidates) {
             if (candidate != null && MessageDigest.isEqual(
                     captured.getBytes(StandardCharsets.UTF_8),
-                    candidate.replaceAll("\\s+", "").getBytes(StandardCharsets.UTF_8))) {
-                return true;
-            }
+                    candidate.replaceAll("\\s+", "").getBytes(StandardCharsets.UTF_8))) return true;
         }
         return false;
     }
 
-    private void collectNinCandidates(JsonNode node, String idType, List<String> candidates) {
+    private void collectIdentityCandidates(JsonNode node, String identityType, List<String> candidates) {
         if (node == null) return;
         if (node.isObject()) {
             var fields = node.fields();
@@ -157,19 +158,21 @@ public class DojahKycService {
                 var field = fields.next();
                 String key = field.getKey().toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "");
                 JsonNode value = field.getValue();
-                boolean ninKey = Set.of("nin", "ninnumber", "ninno", "nationalidentificationnumber",
-                        "nationalidnumber", "identitynumber").contains(key);
-                boolean genericIdKey = "NIN".equalsIgnoreCase(idType)
-                        && Set.of("idnumber", "documentnumber", "governmentidnumber").contains(key);
-                if ((ninKey || genericIdKey) && value.isValueNode()) {
-                    String candidate = value.asText("");
+                boolean typedKey = "NIN".equals(identityType)
+                        ? Set.of("nin", "ninnumber", "ninno", "nationalidentificationnumber", "nationalidnumber").contains(key)
+                        : Set.of("bvn", "bvnnumber", "bankverificationnumber", "bankverificationno").contains(key);
+                boolean genericIdKey = identityType.equalsIgnoreCase("NIN")
+                        ? Set.of("idnumber", "documentnumber", "governmentidnumber").contains(key)
+                        : Set.of("idnumber", "documentnumber", "governmentidnumber").contains(key);
+                if ((typedKey || genericIdKey) && value.isValueNode()) {
+                    String candidate = value.asText("").replaceAll("\\s+", "");
                     if (candidate.matches("[0-9]{11}")) candidates.add(candidate);
                 } else if (value.isContainerNode()) {
-                    collectNinCandidates(value, idType, candidates);
+                    collectIdentityCandidates(value, identityType, candidates);
                 }
             }
         } else if (node.isArray()) {
-            node.forEach(child -> collectNinCandidates(child, idType, candidates));
+            node.forEach(child -> collectIdentityCandidates(child, identityType, candidates));
         }
     }
 
