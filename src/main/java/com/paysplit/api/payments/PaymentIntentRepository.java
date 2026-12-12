@@ -12,5 +12,5 @@ public interface PaymentIntentRepository extends JpaRepository<PaymentIntentEnti
     Optional<PaymentIntentEntity> findByTxRef(String txRef);
     long countByStatus(String status);
     Page<PaymentIntentEntity> findAllByOrderByCreatedAtDesc(Pageable pageable);
-    Page<PaymentIntentEntity> findAllByStatusIgnoreCaseOrderByCreatedAtDesc(String status, Pageable pageable);
+    Page<PaymentIntentEntity> findAllByStatusIgnoreCaseOrderByCreatedAtDesc(String status, Pageable pageable);\n    Page<PaymentIntentEntity> findAllByAdminInitiatedByIsNotNullOrderByCreatedAtDesc(Pageable pageable);
 }
