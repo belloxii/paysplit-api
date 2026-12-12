@@ -92,6 +92,15 @@ public class AdminController {
         return admin.overview(principal.getUsername());
     }
 
+
+    @GetMapping("/salary-deposits")
+    public AdminService.RecentSalaryPaymentPage salaryDeposits(
+            @AuthenticationPrincipal UserDetails principal,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "5") int size) {
+        return admin.recentSalaryDeposits(principal.getUsername(), page, size);
+    }
+
     @GetMapping("/users")
     public AdminService.UserPage users(
             @AuthenticationPrincipal UserDetails principal,
