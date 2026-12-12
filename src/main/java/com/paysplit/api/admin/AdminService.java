@@ -221,15 +221,21 @@ public class AdminService {
     @Transactional(readOnly = true)
     public ReconciliationOverview reconciliationOverview(String adminEmail) {
         requireAdmin(adminEmail);
-        long successful = paymentIntents.countByStatus("SUCCESSFUL");
+        List<PaymentIntentEntity> customerIntents = paymentIntents.findAll().stream()
+                .filter(intent -> intent.getAdminInitiatedBy() == null).toList();
+        long successful = customerIntents.stream()
+                .filter(intent -> "SUCCESSFUL".equalsIgnoreCase(intent.getStatus())).count();
+        long initiated = customerIntents.stream()
+                .filter(intent -> "INITIATED".equalsIgnoreCase(intent.getStatus())).count();
+        long failed = customerIntents.stream()
+                .filter(intent -> "FAILED".equalsIgnoreCase(intent.getStatus())).count();
         long depositsCount = deposits.countBySourceAndStatus("FLUTTERWAVE", "SUCCESSFUL");
-        long missingDeposit = paymentIntents.findAll().stream()
-                .filter(i -> "SUCCESSFUL".equalsIgnoreCase(i.getStatus()))
-                .filter(i -> deposits.findBySourceAndExternalReference("FLUTTERWAVE", i.getTxRef()).isEmpty())
+        long missingDeposit = customerIntents.stream()
+                .filter(intent -> "SUCCESSFUL".equalsIgnoreCase(intent.getStatus()))
+                .filter(intent -> deposits.findBySourceAndExternalReference("FLUTTERWAVE", intent.getTxRef()).isEmpty())
                 .count();
         return new ReconciliationOverview(paymentIntents.count(), successful, depositsCount,
-                missingDeposit, paymentIntents.countByStatus("INITIATED"),
-                paymentIntents.countByStatus("FAILED"));
+                missingDeposit, initiated, failed);
     }
 
     @Transactional
@@ -249,7 +255,7 @@ public class AdminService {
     }
 
     private PaymentOperation paymentOperation(PaymentIntentEntity intent) {
-        DepositEntity deposit = deposits.findBySourceAndExternalReference("FLUTTERWAVE", intent.getTxRef()).orElse(null);
+        DepositEntity deposit = deposits.findByExternalReference(intent.getTxRef()).orElse(null);
         String reconciliationStatus;
         if (deposit != null && "SUCCESSFUL".equalsIgnoreCase(intent.getStatus())
                 && deposit.getAmountMinor() == intent.getAmountMinor()
