@@ -205,7 +205,7 @@ public class AdminService {
                 }).filter(wallet -> !"SAVINGS".equalsIgnoreCase(wallet.type()) || wallet.category() != null)
                 .toList();
         List<WalletActivitySummary> walletActivity = walletLedger.findTop100ByUserIdOrderByCreatedAtDesc(userId)
-                .stream().limit(20).map(entry -> new WalletActivitySummary(entry.getId(),
+                .stream().limit(20).map(entry -> new WalletActivitySummary(entry.getId(), entry.getReferenceId().toString(),
                         walletSummaries.stream().filter(wallet -> wallet.id().equals(entry.getWalletAccountId()))
                                 .map(WalletSummary::name).findFirst().orElse("Wallet"),
                         entry.getEntryType(), entry.getAmountMinor(), entry.getReferenceType(),
@@ -265,7 +265,7 @@ public class AdminService {
         List<WalletActivitySummary> content = result.getContent().stream().map(entry -> {
             String walletName = wallets.findByIdAndUserId(entry.getWalletAccountId(), userId)
                     .map(account -> account.getName()).orElse("Wallet");
-            return new WalletActivitySummary(entry.getId(), walletName, entry.getEntryType(),
+            return new WalletActivitySummary(entry.getId(), entry.getReferenceId().toString(), walletName, entry.getEntryType(),
                     entry.getAmountMinor(), entry.getReferenceType(), entry.getDescription(), entry.getCreatedAt());
         }).toList();
         return new WalletActivityPage(content, result.getNumber(), result.getSize(),
@@ -518,7 +518,7 @@ public class AdminService {
             String reference, Instant createdAt) {}
     public record WalletSummary(UUID id, String name, String type, String currency, long balanceMinor,
             String category, Long targetMinor, String description) {}
-    public record WalletActivitySummary(UUID id, String walletName, String entryType, long amountMinor,
+    public record WalletActivitySummary(UUID id, String referenceId, String walletName, String entryType, long amountMinor,
             String referenceType, String description, Instant createdAt) {}
     public record WalletActivityPage(List<WalletActivitySummary> content, int page, int size,
             long totalElements, int totalPages) {}
