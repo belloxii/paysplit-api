@@ -1,6 +1,13 @@
 package com.paysplit.api.admin;
 
 import com.paysplit.api.audit.AuditEventService;
+import com.paysplit.api.beneficiaries.BeneficiaryDataCrypto;
+import com.paysplit.api.beneficiaries.BeneficiaryEntity;
+import com.paysplit.api.beneficiaries.BeneficiaryRepository;
+import com.paysplit.api.rules.AllocationRuleEntity;
+import com.paysplit.api.rules.AllocationRuleRepository;
+import com.paysplit.api.kyc.KycSessionEntity;
+import com.paysplit.api.payments.VirtualAccountEntity;
 import com.paysplit.api.deposits.DepositEntity;
 import com.paysplit.api.deposits.AllocationRunEntity;
 import com.paysplit.api.deposits.AllocationRunRepository;
@@ -34,6 +41,9 @@ import org.springframework.web.server.ResponseStatusException;
 public class AdminService {
     private final AppUserRepository users;
     private final KycSessionRepository kyc;
+    private final BeneficiaryRepository beneficiaries;
+    private final BeneficiaryDataCrypto beneficiaryCrypto;
+    private final AllocationRuleRepository allocationRules;
     private final DepositRepository deposits;
     private final TransferRepository transfers;
     private final VirtualAccountRepository virtualAccounts;
@@ -47,11 +57,16 @@ public class AdminService {
     public AdminService(AppUserRepository users, KycSessionRepository kyc,
             DepositRepository deposits, TransferRepository transfers,
             VirtualAccountRepository virtualAccounts, WalletAccountRepository wallets,
+            BeneficiaryRepository beneficiaries, BeneficiaryDataCrypto beneficiaryCrypto,
+            AllocationRuleRepository allocationRules,
             AuditEventService audit, PaymentIntentRepository paymentIntents,
             AllocationRunRepository allocationRuns, AllocationEntryRepository allocationEntries,
             FlutterwavePaymentService flutterwave) {
         this.users = users;
         this.kyc = kyc;
+        this.beneficiaries = beneficiaries;
+        this.beneficiaryCrypto = beneficiaryCrypto;
+        this.allocationRules = allocationRules;
         this.deposits = deposits;
         this.transfers = transfers;
         this.virtualAccounts = virtualAccounts;
@@ -105,7 +120,33 @@ public class AdminService {
         List<WalletSummary> walletSummaries = wallets.findAllByUserIdOrderByCreatedAtAsc(userId)
                 .stream().map(w -> new WalletSummary(w.getId(), w.getName(), w.getType(),
                         w.getCurrency(), w.getBalanceMinor())).toList();
-        return new UserDetail(summary(user), recentDeposits, recentTransfers, walletSummaries);
+        List<BeneficiarySummary> beneficiarySummaries = beneficiaries.findAllByUserIdOrderByCreatedAtDesc(userId)
+                .stream().map(this::beneficiarySummary).toList();
+        List<RuleSummary> ruleSummaries = allocationRules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(userId)
+                .stream().map(rule -> new RuleSummary(rule.getId(), rule.getName(), rule.getType().name(),
+                        rule.getValue(), rule.getCurrency(), rule.getPriority(), rule.isEnabled(),
+                        rule.getDestinationType(), rule.getDestinationReference())).toList();
+        VirtualAccountEntity salaryAccount = virtualAccounts
+                .findFirstByUserIdAndAccountTypeOrderByCreatedAtDesc(userId, "STATIC").orElse(null);
+        SalaryAccountSummary salarySummary = salaryAccount == null ? null : new SalaryAccountSummary(
+                salaryAccount.getBankName(), maskAccount(salaryAccount.getAccountNumber()), salaryAccount.getStatus());
+        KycSessionEntity latestKyc = kyc.findFirstByUserIdOrderByCreatedAtDesc(userId).orElse(null);
+        KycReviewSummary kycReview = latestKyc == null ? null : new KycReviewSummary(
+                latestKyc.getReferenceId(), latestKyc.getStatus(), latestKyc.getCompletedAt(),
+                latestKyc.getReviewedAt(), latestKyc.getReviewReason());
+        List<SplitRunSummary> splitRuns = recentDeposits.stream().map(deposit -> {
+            AllocationRunEntity run = allocationRuns.findByDepositId(deposit.id()).orElse(null);
+            if (run == null) return null;
+            List<AllocationSummary> allocations = allocationEntries
+                    .findAllByAllocationRunIdOrderByCreatedAtAsc(run.getId()).stream()
+                    .map(entry -> new AllocationSummary(entry.getRuleId(), entry.getDestinationName(),
+                            entry.getDestinationType(), entry.getAmountMinor(), entry.getCurrency(),
+                            entry.getStatus(), entry.getTransferId())).toList();
+            return new SplitRunSummary(deposit.id(), deposit.amountMinor(), run.getTotalAllocatedMinor(),
+                    run.getRemainingMinor(), run.getStatus(), deposit.receivedAt(), allocations);
+        }).filter(item -> item != null).toList();
+        return new UserDetail(summary(user), salarySummary, kycReview, recentDeposits,
+                recentTransfers, walletSummaries, beneficiarySummaries, ruleSummaries, splitRuns);
     }
 
 
@@ -236,8 +277,27 @@ public class AdminService {
     private UserSummary summary(AppUser user) {
         String status = kyc.findFirstByUserIdOrderByCreatedAtDesc(user.getId())
                 .map(session -> session.getStatus()).orElse("NOT_STARTED");
+        VirtualAccountEntity salaryAccount = virtualAccounts
+                .findFirstByUserIdAndAccountTypeOrderByCreatedAtDesc(user.getId(), "STATIC").orElse(null);
+        boolean salaryAccountActive = salaryAccount != null && "ACTIVE".equalsIgnoreCase(salaryAccount.getStatus());
+        boolean eligible = "APPROVED".equals(status) && salaryAccountActive;
+        String reason = eligible ? null : !"APPROVED".equals(status)
+                ? "KYC is not approved" : "Salary collection account is not active";
         return new UserSummary(user.getId(), user.getFullName(), user.getEmail(),
-                user.getCreatedAt(), status, virtualAccounts.countByUserId(user.getId()) > 0);
+                user.getCreatedAt(), status, virtualAccounts.countByUserId(user.getId()) > 0,
+                eligible, reason, salaryAccount == null ? null : salaryAccount.getBankName(),
+                salaryAccount == null ? null : maskAccount(salaryAccount.getAccountNumber()));
+    }
+
+    private BeneficiarySummary beneficiarySummary(BeneficiaryEntity beneficiary) {
+        String raw = beneficiaryCrypto.decrypt(beneficiary.getAccountNumberEncrypted());
+        return new BeneficiarySummary(beneficiary.getId(), beneficiary.getAccountName(),
+                beneficiary.getBankName(), maskAccount(raw), beneficiary.getCreatedAt());
+    }
+
+    private String maskAccount(String accountNumber) {
+        if (accountNumber == null || accountNumber.isBlank()) return "Not available";
+        return "••••" + accountNumber.substring(Math.max(0, accountNumber.length() - 4));
     }
 
     private AppUser requireAdmin(String email) {
@@ -260,7 +320,8 @@ public class AdminService {
             long successfulDeposits, long verifiedSalaryTotalMinor,
             long pendingTransfers, long failedTransfers) {}
     public record UserSummary(UUID id, String fullName, String email, Instant createdAt,
-            String kycStatus, boolean temporaryFundingAccountRecordExists) {}
+            String kycStatus, boolean temporaryFundingAccountRecordExists, boolean eligibleForAdminPayIn,
+            String eligibilityReason, String salaryAccountBankName, String salaryAccountMaskedNumber) {}
     public record UserPage(List<UserSummary> content, int page, int size,
             long totalElements, int totalPages) {}
     public record DepositSummary(UUID id, long amountMinor, String currency, String source,
@@ -268,8 +329,19 @@ public class AdminService {
     public record TransferSummary(UUID id, long amountMinor, String currency, String status,
             String reference, Instant createdAt) {}
     public record WalletSummary(UUID id, String name, String type, String currency, long balanceMinor) {}
-    public record UserDetail(UserSummary user, List<DepositSummary> recentDeposits,
-            List<TransferSummary> recentTransfers, List<WalletSummary> wallets) {}
+    public record SalaryAccountSummary(String bankName, String maskedAccountNumber, String status) {}
+    public record BeneficiarySummary(UUID id, String accountName, String bankName,
+            String maskedAccountNumber, Instant createdAt) {}
+    public record RuleSummary(UUID id, String name, String type, long value, String currency,
+            int priority, boolean enabled, String destinationType, String destinationReference) {}
+    public record KycReviewSummary(String referenceId, String status, Instant completedAt,
+            Instant reviewedAt, String reviewReason) {}
+    public record SplitRunSummary(UUID depositId, long salaryAmountMinor, long allocatedMinor,
+            long remainingMinor, String status, Instant createdAt, List<AllocationSummary> allocations) {}
+    public record UserDetail(UserSummary user, SalaryAccountSummary salaryAccount, KycReviewSummary kycReview,
+            List<DepositSummary> recentDeposits, List<TransferSummary> recentTransfers,
+            List<WalletSummary> wallets, List<BeneficiarySummary> beneficiaries,
+            List<RuleSummary> rules, List<SplitRunSummary> splitRuns) {}
     public record PaymentOperation(UUID id, UUID userId, String txRef, long amountMinor,
             String currency, String status, String providerTransactionId,
             Instant createdAt, Instant updatedAt, String reconciliationStatus,
