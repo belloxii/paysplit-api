@@ -1,6 +1,7 @@
 package com.paysplit.api.payments;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.paysplit.api.kyc.KycSessionRepository;
 import com.paysplit.api.beneficiaries.BeneficiaryDataCrypto;
 import com.paysplit.api.user.AppUser;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -126,6 +128,15 @@ public class FlutterwaveVirtualAccountService {
         }
 
         String identityType = kycSession.getCapturedIdentityType();
+        if (!"NIN".equals(identityType) && !"BVN".equals(identityType)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Your saved identity type is invalid. Return to KYC and select NIN or BVN again.");
+        }
+        String identityNumber = dataCrypto.decrypt(kycSession.getEncryptedIdentityNumber());
+        if (identityNumber == null || !identityNumber.matches("[0-9]{11}")) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "The saved " + identityType + " must contain exactly 11 digits. Return to KYC and capture it again.");
+        }
         String fingerprint = fingerprint(user.getId(), identityType);
         var byKey = accounts.findByUserIdAndIdempotencyKey(user.getId(), key);
         if (byKey.isPresent()) {
@@ -157,7 +168,7 @@ public class FlutterwaveVirtualAccountService {
         body.put("amount", 0);
         body.put("is_permanent", true);
         body.put("narration", "PaySplit salary collection");
-        body.put(identityType.toLowerCase(java.util.Locale.ROOT), dataCrypto.decrypt(kycSession.getEncryptedIdentityNumber()));
+        body.put(identityType.toLowerCase(java.util.Locale.ROOT), identityNumber);
 
         try {
             JsonNode response = client.post().uri("/virtual-account-numbers")
@@ -178,9 +189,35 @@ public class FlutterwaveVirtualAccountService {
                     data.path("flw_ref").asText(null), data.path("note").asText("Permanent PaySplit collection account")));
             kycSession.clearIdentityAfterProvisioning();
             return VirtualAccountResponse.from(entity);
+        } catch (RestClientResponseException exception) {
+            String field = identityType.toLowerCase(java.util.Locale.ROOT);
+            String reason = "Flutterwave rejected the " + field + " value. Confirm it is the correct 11-digit " + identityType + ".";
+            try {
+                JsonNode providerError = new ObjectMapper().readTree(exception.getResponseBodyAsString());
+                JsonNode validationErrors = providerError.path("error").path("validation_errors");
+                if (validationErrors.isArray()) {
+                    for (JsonNode validation : validationErrors) {
+                        if (field.equalsIgnoreCase(validation.path("field_name").asText())) {
+                            String message = validation.path("message").asText("");
+                            if (!message.isBlank()) reason = "Flutterwave rejected the " + field + " value: " + message;
+                            break;
+                        }
+                    }
+                } else {
+                    String message = providerError.path("message").asText("");
+                    if (message.isBlank()) message = providerError.path("error").path("message").asText("");
+                    if (!message.isBlank()) reason = "Flutterwave rejected the account request: " + message;
+                }
+            } catch (Exception ignored) {
+                // Never log or expose the raw provider response; it may contain personal data.
+            }
+            reason = reason.replaceAll("(?<![0-9])[0-9]{11}(?![0-9])", "[redacted]")
+                    .replaceAll("[\\r\\n]+", " ").trim();
+            if (reason.length() > 240) reason = reason.substring(0, 240);
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, reason);
         } catch (RestClientException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "Unable to create a permanent Flutterwave collection account.");
+                    "Unable to reach Flutterwave to create the permanent collection account.");
         }
     }
 
