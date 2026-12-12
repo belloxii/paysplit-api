@@ -27,6 +27,9 @@ public class KycSessionEntity {
     @Column(name = "aml_status") private Boolean amlStatus;
     @Column(name = "identity_checks_passed") private Boolean identityChecksPassed;
     @Column(name = "liveness_passed") private Boolean livenessPassed;
+    @Column(name = "encrypted_nin", columnDefinition = "TEXT") private String encryptedNin;
+    @Column(name = "nin_consent", nullable = false) private boolean ninConsent;
+    @Column(name = "nin_matches_dojah") private Boolean ninMatchesDojah;
     protected KycSessionEntity() {}
     public KycSessionEntity(UUID userId, String referenceId) {
         this.id = UUID.randomUUID(); this.userId = userId; this.referenceId = referenceId;
@@ -49,6 +52,14 @@ public class KycSessionEntity {
         this.identityChecksPassed = identityChecksPassed;
         this.livenessPassed = livenessPassed;
     }
+    public void captureNin(String encryptedNin, boolean consent) {
+        this.encryptedNin = encryptedNin;
+        this.ninConsent = consent;
+    }
+    public void recordNinWebhookMatch(Boolean matches) { this.ninMatchesDojah = matches; }
+    public String getEncryptedNin() { return encryptedNin; }
+    public boolean hasNinConsent() { return ninConsent; }
+    public Boolean getNinMatchesDojah() { return ninMatchesDojah; }
     public void recordAdminReview(UUID reviewerId, String decision, String reason) {
         if (!"NEEDS_REVIEW".equals(status)) throw new IllegalStateException("Only sessions awaiting manual review can be decided.");
         if (!"APPROVED".equals(decision) && !"REJECTED".equals(decision)) throw new IllegalArgumentException("Unsupported KYC review decision.");
