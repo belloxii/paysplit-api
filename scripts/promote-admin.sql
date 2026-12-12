@@ -7,6 +7,7 @@ BEGIN;
 DO $$
 DECLARE
     target_email text := 'replace-with-registered-admin-email@example.com';
+    updated_count integer;
 BEGIN
     IF target_email = 'replace-with-registered-admin-email@example.com' THEN
         RAISE EXCEPTION 'Set target_email to the intended existing account before running this script.';
@@ -17,8 +18,9 @@ BEGIN
            updated_at = NOW()
      WHERE lower(email) = lower(target_email);
 
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'No registered PaySplit account found for %.', target_email;
+    GET DIAGNOSTICS updated_count = ROW_COUNT;
+    IF updated_count <> 1 THEN
+        RAISE EXCEPTION 'Expected exactly one registered account for %, updated % rows.', target_email, updated_count;
     END IF;
 END $$;
 
