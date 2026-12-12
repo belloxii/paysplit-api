@@ -30,6 +30,7 @@ public interface TransferRepository extends JpaRepository<TransferEntity, UUID> 
                                    or lower(b.bankName) like lower(concat('%', :query, '%')))))
               and (:from is null or t.createdAt >= :from)
               and (:to is null or t.createdAt < :to)
+            order by t.createdAt desc
             """)
     Page<TransferEntity> searchUserTransfers(@Param("userId") UUID userId,
             @Param("status") String status, @Param("query") String query,
