@@ -63,6 +63,10 @@ public class AuthService {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         var authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(email, request.password()));
+        AppUser user = users.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        auditEvents.record(user.getId(), "USER", user.getId(), "USER_LOGIN",
+                Map.of("rememberMe", request.rememberMe()));
         return response((UserDetails) authentication.getPrincipal(), request.rememberMe());
     }
 
