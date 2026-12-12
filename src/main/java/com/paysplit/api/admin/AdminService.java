@@ -2,6 +2,10 @@ package com.paysplit.api.admin;
 
 import com.paysplit.api.audit.AuditEventService;
 import com.paysplit.api.deposits.DepositEntity;
+import com.paysplit.api.deposits.AllocationRunEntity;
+import com.paysplit.api.deposits.AllocationRunRepository;
+import com.paysplit.api.deposits.AllocationEntryEntity;
+import com.paysplit.api.deposits.AllocationEntryRepository;
 import com.paysplit.api.deposits.DepositRepository;
 import com.paysplit.api.deposits.DepositService;
 import com.paysplit.api.kyc.KycSessionRepository;
@@ -36,12 +40,15 @@ public class AdminService {
     private final WalletAccountRepository wallets;
     private final AuditEventService audit;
     private final PaymentIntentRepository paymentIntents;
+    private final AllocationRunRepository allocationRuns;
+    private final AllocationEntryRepository allocationEntries;
     private final FlutterwavePaymentService flutterwave;
 
     public AdminService(AppUserRepository users, KycSessionRepository kyc,
             DepositRepository deposits, TransferRepository transfers,
             VirtualAccountRepository virtualAccounts, WalletAccountRepository wallets,
             AuditEventService audit, PaymentIntentRepository paymentIntents,
+            AllocationRunRepository allocationRuns, AllocationEntryRepository allocationEntries,
             FlutterwavePaymentService flutterwave) {
         this.users = users;
         this.kyc = kyc;
@@ -51,6 +58,8 @@ public class AdminService {
         this.wallets = wallets;
         this.audit = audit;
         this.paymentIntents = paymentIntents;
+        this.allocationRuns = allocationRuns;
+        this.allocationEntries = allocationEntries;
         this.flutterwave = flutterwave;
     }
 
@@ -138,6 +147,36 @@ public class AdminService {
                 result.getTotalElements(), result.getTotalPages());
     }
 
+
+    @Transactional(readOnly = true)
+    public AdminSalaryPayInPage adminSalaryPayIns(String adminEmail, int page, int size) {
+        requireAdmin(adminEmail);
+        validatePage(page, size);
+        Page<PaymentIntentEntity> result = paymentIntents.findAllByAdminInitiatedByIsNotNullOrderByCreatedAtDesc(
+                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+        List<AdminSalaryPayIn> content = result.getContent().stream().map(intent -> {
+            AppUser target = users.findById(intent.getUserId()).orElse(null);
+            DepositEntity deposit = deposits.findByExternalReference(intent.getTxRef()).orElse(null);
+            AllocationRunEntity run = deposit == null ? null
+                    : allocationRuns.findByDepositId(deposit.getId()).orElse(null);
+            List<AllocationSummary> allocations = run == null ? List.of()
+                    : allocationEntries.findAllByAllocationRunIdOrderByCreatedAtAsc(run.getId()).stream()
+                            .map(entry -> new AllocationSummary(entry.getRuleId(), entry.getDestinationName(),
+                                    entry.getDestinationType(), entry.getAmountMinor(), entry.getCurrency(),
+                                    entry.getStatus(), entry.getTransferId()))
+                            .toList();
+            return new AdminSalaryPayIn(paymentOperation(intent),
+                    target == null ? "Unknown user" : target.getFullName(),
+                    target == null ? "" : target.getEmail(),
+                    run == null ? (deposit == null ? "AWAITING_PAYMENT" : "PENDING_SPLIT") : run.getStatus(),
+                    run == null ? 0 : run.getTotalAllocatedMinor(),
+                    run == null ? intent.getAmountMinor() : run.getRemainingMinor(),
+                    allocations);
+        }).toList();
+        return new AdminSalaryPayInPage(content, result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages());
+    }
+
     @Transactional(readOnly = true)
     public ReconciliationOverview reconciliationOverview(String adminEmail) {
         requireAdmin(adminEmail);
@@ -191,7 +230,7 @@ public class AdminService {
                 intent.getCreatedAt(), intent.getUpdatedAt(), reconciliationStatus,
                 deposit == null ? null : deposit.getId(),
                 deposit == null ? null : deposit.getAmountMinor(),
-                deposit == null ? null : deposit.getStatus());
+                deposit == null ? null : deposit.getStatus(), intent.getAdminInitiatedBy());
     }
 
     private UserSummary summary(AppUser user) {
@@ -234,7 +273,15 @@ public class AdminService {
     public record PaymentOperation(UUID id, UUID userId, String txRef, long amountMinor,
             String currency, String status, String providerTransactionId,
             Instant createdAt, Instant updatedAt, String reconciliationStatus,
-            UUID linkedDepositId, Long linkedDepositAmountMinor, String linkedDepositStatus) {}
+            UUID linkedDepositId, Long linkedDepositAmountMinor, String linkedDepositStatus,
+            UUID adminInitiatedBy) {}
+    public record AllocationSummary(UUID ruleId, String destinationName, String destinationType,
+            long amountMinor, String currency, String status, UUID transferId) {}
+    public record AdminSalaryPayIn(PaymentOperation payment, String targetUserName,
+            String targetUserEmail, String runStatus, long totalAllocatedMinor,
+            long remainingMinor, List<AllocationSummary> allocations) {}
+    public record AdminSalaryPayInPage(List<AdminSalaryPayIn> content, int page, int size,
+            long totalElements, int totalPages) {}
     public record PaymentIntentPage(List<PaymentOperation> content, int page, int size,
             long totalElements, int totalPages) {}
     public record ReconciliationOverview(long totalPaymentIntents, long successfulIntents,
