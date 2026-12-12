@@ -5,6 +5,8 @@ import com.paysplit.api.beneficiaries.BeneficiaryDataCrypto;
 import com.paysplit.api.beneficiaries.BeneficiaryRepository;
 import com.paysplit.api.deposits.DepositRepository;
 import com.paysplit.api.kyc.KycSessionRepository;
+import com.paysplit.api.payments.VirtualAccountEntity;
+import com.paysplit.api.payments.VirtualAccountRepository;
 import com.paysplit.api.rules.AllocationRuleRepository;
 import com.paysplit.api.salary.SalaryScheduleRepository;
 import com.paysplit.api.transfers.TransferRepository;
@@ -29,12 +31,14 @@ public class UserDataExportService {
     private final TransferRepository transfers;
     private final SalaryScheduleRepository salarySchedules;
     private final KycSessionRepository kyc;
+    private final VirtualAccountRepository virtualAccounts;
     private final AuditEventService audit;
 
     public UserDataExportService(AppUserRepository users, WalletAccountRepository wallets,
             BeneficiaryRepository beneficiaries, BeneficiaryDataCrypto beneficiaryCrypto,
             AllocationRuleRepository rules, DepositRepository deposits, TransferRepository transfers,
-            SalaryScheduleRepository salarySchedules, KycSessionRepository kyc, AuditEventService audit) {
+            SalaryScheduleRepository salarySchedules, KycSessionRepository kyc,
+            VirtualAccountRepository virtualAccounts, AuditEventService audit) {
         this.users = users;
         this.wallets = wallets;
         this.beneficiaries = beneficiaries;
@@ -44,6 +48,7 @@ public class UserDataExportService {
         this.transfers = transfers;
         this.salarySchedules = salarySchedules;
         this.kyc = kyc;
+        this.virtualAccounts = virtualAccounts;
         this.audit = audit;
     }
 
@@ -79,6 +84,10 @@ public class UserDataExportService {
                 .map(item -> new SalaryExport(item.getFrequency(), item.getNextPayDate(),
                         item.getExpectedAmountMinor(), item.isActive(), item.getNotes(),
                         item.getCreatedAt(), item.getUpdatedAt())).orElse(null);
+        SalaryAccountExport salaryAccount = virtualAccounts
+                .findFirstByUserIdAndAccountTypeOrderByCreatedAtDesc(user.getId(), "STATIC")
+                .map(item -> new SalaryAccountExport(item.getBankName(), item.getAccountNumber(),
+                        item.getAccountType(), item.getStatus(), item.getTxRef())).orElse(null);
         KycExport verification = kyc.findFirstByUserIdOrderByCreatedAtDesc(user.getId())
                 .map(item -> new KycExport(item.getReferenceId(), item.getStatus(), item.getCreatedAt(),
                         item.getCompletedAt(), item.getReviewedAt(), item.getReviewReason())).orElse(null);
@@ -92,11 +101,11 @@ public class UserDataExportService {
                 new ProfileExport(user.getId(), user.getAccountId(), user.getFullName(), user.getEmail(),
                         user.getPhone(), user.getCountryCode(), user.getCurrency(), user.getEmployerName(),
                         user.isEmailVerified(), user.getCreatedAt()),
-                verification, salary, walletData, beneficiaryData, ruleData, depositData, transferData);
+                verification, salary, salaryAccount, walletData, beneficiaryData, ruleData, depositData, transferData);
     }
 
     public record UserDataExport(Instant exportedAt, ProfileExport profile, KycExport kyc,
-            SalaryExport salarySchedule, List<WalletExport> wallets, List<BeneficiaryExport> beneficiaries,
+            SalaryExport salarySchedule, SalaryAccountExport salaryCollectionAccount, List<WalletExport> wallets, List<BeneficiaryExport> beneficiaries,
             List<RuleExport> splitRules, List<DepositExport> deposits, List<TransferExport> transfers) {}
     public record ProfileExport(UUID id, String accountId, String fullName, String email, String phone,
             String countryCode, String currency, String employerName, boolean emailVerified, Instant createdAt) {}
@@ -104,6 +113,7 @@ public class UserDataExportService {
             Instant reviewedAt, String reviewReason) {}
     public record SalaryExport(String frequency, java.time.LocalDate nextPayDate,
             Long expectedAmountMinor, boolean active, String notes, Instant createdAt, Instant updatedAt) {}
+    public record SalaryAccountExport(String bankName, String accountNumber, String accountType, String status, String providerReference) {}
     public record WalletExport(UUID id, String name, String type, String currency, long balanceMinor,
             Instant createdAt, Instant updatedAt) {}
     public record BeneficiaryExport(UUID id, String bankCode, String bankName, String accountName,
