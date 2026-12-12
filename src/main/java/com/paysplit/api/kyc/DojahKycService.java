@@ -87,8 +87,8 @@ public class DojahKycService {
             Boolean amlStatus = booleanValue(payload.path("aml").path("status"));
             Boolean identityChecksPassed = identityChecksPassed(payload.path("data"));
             Boolean livenessPassed = booleanValue(payload.path("data").path("selfie").path("status"));
-            session.updateProviderSummary(providerStatus, overallStatus, amlStatus,
-                    identityChecksPassed, livenessPassed);
+            session.updateProviderSummary(providerStatus, payload.path("id_type").asText(null),
+                    overallStatus, amlStatus, identityChecksPassed, livenessPassed);
             if (!session.getStatus().equals(nextStatus)) {
                 session.updateStatus(nextStatus);
                 String notificationBody = "Your Dojah verification status is now "
@@ -103,6 +103,7 @@ public class DojahKycService {
                 auditEvents.record(session.getUserId(), "KYC", session.getId(), "KYC_STATUS_UPDATED",
                         java.util.Map.of("provider", "DOJAH", "status", nextStatus,
                                 "providerStatus", providerStatus,
+                                "idType", String.valueOf(payload.path("id_type").asText(null)),
                                 "overallStatus", String.valueOf(overallStatus),
                                 "amlStatus", String.valueOf(amlStatus),
                                 "identityChecksPassed", String.valueOf(identityChecksPassed),
