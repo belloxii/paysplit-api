@@ -63,14 +63,18 @@ public class AuthService {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         var authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(email, request.password()));
-        return response((UserDetails) authentication.getPrincipal());
+        return response((UserDetails) authentication.getPrincipal(), request.rememberMe());
     }
 
     private AuthResponse response(UserDetails principal) {
+        return response(principal, false);
+    }
+
+    private AuthResponse response(UserDetails principal, boolean rememberMe) {
         return new AuthResponse(
-                jwtService.issueToken(principal),
+                jwtService.issueToken(principal, rememberMe),
                 "Bearer",
-                jwtService.getExpirationMillis() / 1000
+                jwtService.getExpirationMillis(rememberMe) / 1000
         );
     }
 }
