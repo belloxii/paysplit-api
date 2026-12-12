@@ -91,7 +91,7 @@ public class DojahKycService {
                     identityChecksPassed, livenessPassed);
             if (!session.getStatus().equals(nextStatus)) {
                 session.updateStatus(nextStatus);
-                notifications.create(session.getUserId(), "KYC", "Identity verification update",
+                notifications.createTransactional(session.getUserId(), "KYC", "Identity verification update",
                         "Your Dojah verification status is now " + nextStatus.replace("_", " ").toLowerCase() + ".");
                 auditEvents.record(session.getUserId(), "KYC", session.getId(), "KYC_STATUS_UPDATED",
                         java.util.Map.of("provider", "DOJAH", "status", nextStatus,
