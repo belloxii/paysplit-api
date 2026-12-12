@@ -1,6 +1,7 @@
 package com.paysplit.api.config;
 
 import com.paysplit.api.security.JwtAuthenticationFilter;
+import com.paysplit.api.security.RateLimitFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -39,6 +40,7 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http,
             JwtAuthenticationFilter jwtAuthenticationFilter,
+            RateLimitFilter rateLimitFilter,
             AuthenticationProvider authenticationProvider) throws Exception {
         return http.csrf(csrf -> csrf.disable())
                 .cors(cors -> {})
@@ -52,9 +54,12 @@ public class SecurityConfig {
                 }))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/error", "/api/v1/health", "/api/v1/auth/**",
-                                "/api/v1/webhooks/flutterwave", "/api/v1/webhooks/dojah/kyc").permitAll()
+                                "/api/v1/webhooks/flutterwave", "/api/v1/webhooks/dojah/kyc",
+                                "/actuator/health", "/actuator/health/**",
+                                "/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
+                .addFilterBefore(rateLimitFilter, JwtAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .httpBasic(basic -> basic.disable())
                 .formLogin(form -> form.disable())
