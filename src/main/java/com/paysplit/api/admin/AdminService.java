@@ -6,6 +6,8 @@ import com.paysplit.api.beneficiaries.BeneficiaryEntity;
 import com.paysplit.api.beneficiaries.BeneficiaryRepository;
 import com.paysplit.api.rules.AllocationRuleEntity;
 import com.paysplit.api.rules.AllocationRuleRepository;
+import com.paysplit.api.salary.SalaryScheduleEntity;
+import com.paysplit.api.salary.SalaryScheduleRepository;
 import com.paysplit.api.kyc.KycSessionEntity;
 import com.paysplit.api.payments.VirtualAccountEntity;
 import com.paysplit.api.deposits.DepositEntity;
@@ -54,6 +56,7 @@ public class AdminService {
     private final PaymentIntentRepository paymentIntents;
     private final AllocationRunRepository allocationRuns;
     private final AllocationEntryRepository allocationEntries;
+    private final SalaryScheduleRepository salarySchedules;
     private final FlutterwavePaymentService flutterwave;
 
     public AdminService(AppUserRepository users, KycSessionRepository kyc,
@@ -63,7 +66,7 @@ public class AdminService {
             AllocationRuleRepository allocationRules,
             AuditEventService audit, PaymentIntentRepository paymentIntents,
             AllocationRunRepository allocationRuns, AllocationEntryRepository allocationEntries,
-            FlutterwavePaymentService flutterwave) {
+            SalaryScheduleRepository salarySchedules, FlutterwavePaymentService flutterwave) {
         this.users = users;
         this.kyc = kyc;
         this.beneficiaries = beneficiaries;
@@ -77,6 +80,7 @@ public class AdminService {
         this.paymentIntents = paymentIntents;
         this.allocationRuns = allocationRuns;
         this.allocationEntries = allocationEntries;
+        this.salarySchedules = salarySchedules;
         this.flutterwave = flutterwave;
     }
 
@@ -85,9 +89,13 @@ public class AdminService {
         requireAdmin(adminEmail);
         long total = users.count();
         long approved = kyc.countDistinctUsersByStatus("APPROVED");
-        return new Overview(total, approved, Math.max(0, total - approved),
+        long pendingVerification = kyc.countDistinctUsersByStatus("NEEDS_REVIEW")
+                + kyc.countDistinctUsersByStatus("IN_PROGRESS")
+                + kyc.countDistinctUsersByStatus("PENDING");
+        return new Overview(total, approved, Math.max(0, total - approved), pendingVerification,
                 deposits.countBySourceAndStatus("FLUTTERWAVE", "SUCCESSFUL"),
                 deposits.sumAmountMinorBySourceAndStatus("FLUTTERWAVE", "SUCCESSFUL"),
+                deposits.countDistinctUsersBySourceAndStatus("FLUTTERWAVE", "SUCCESSFUL"),
                 transfers.countByStatus("PENDING") + transfers.countByStatus("PENDING_REVIEW"),
                 transfers.countByStatus("FAILED"));
     }
@@ -335,10 +343,17 @@ public class AdminService {
         boolean eligible = "APPROVED".equals(status) && salaryAccountActive;
         String reason = eligible ? null : !"APPROVED".equals(status)
                 ? "KYC is not approved" : "Salary collection account is not active";
+        SalaryScheduleEntity schedule = salarySchedules.findByUserId(user.getId()).orElse(null);
+        long totalSalaryPaidMinor = deposits.sumAmountMinorByUserIdAndSourceAndStatus(
+                user.getId(), "FLUTTERWAVE", "SUCCESSFUL");
         return new UserSummary(user.getId(), user.getFullName(), user.getEmail(),
-                user.getCreatedAt(), status, virtualAccounts.countByUserId(user.getId()) > 0,
-                eligible, reason, salaryAccount == null ? null : salaryAccount.getBankName(),
-                salaryAccount == null ? null : maskAccount(salaryAccount.getAccountNumber()));
+                user.getCreatedAt(), user.getCountryCode(), status,
+                virtualAccounts.countByUserId(user.getId()) > 0, eligible, reason,
+                salaryAccount == null ? null : salaryAccount.getBankName(),
+                salaryAccount == null ? null : maskAccount(salaryAccount.getAccountNumber()),
+                salaryAccount == null ? null : salaryAccount.getStatus(), totalSalaryPaidMinor,
+                schedule == null ? null : schedule.getNextPayDate(),
+                schedule == null ? null : schedule.getExpectedAmountMinor());
     }
 
     private BeneficiarySummary beneficiarySummary(BeneficiaryEntity beneficiary) {
@@ -369,11 +384,13 @@ public class AdminService {
     }
 
     public record Overview(long totalUsers, long approvedUsers, long unverifiedUsers,
-            long successfulDeposits, long verifiedSalaryTotalMinor,
-            long pendingTransfers, long failedTransfers) {}
+            long pendingVerification, long successfulDeposits, long verifiedSalaryTotalMinor,
+            long salaryRecipients, long pendingTransfers, long failedTransfers) {}
     public record UserSummary(UUID id, String fullName, String email, Instant createdAt,
-            String kycStatus, boolean temporaryFundingAccountRecordExists, boolean eligibleForAdminPayIn,
-            String eligibilityReason, String salaryAccountBankName, String salaryAccountMaskedNumber) {}
+            String countryCode, String kycStatus, boolean temporaryFundingAccountRecordExists,
+            boolean eligibleForAdminPayIn, String eligibilityReason, String salaryAccountBankName,
+            String salaryAccountMaskedNumber, String salaryAccountStatus, long totalSalaryPaidMinor,
+            LocalDate expectedSalaryDate, Long expectedSalaryAmountMinor) {}
     public record UserPage(List<UserSummary> content, int page, int size,
             long totalElements, int totalPages) {}
     public record DepositSummary(UUID id, long amountMinor, String currency, String source,
