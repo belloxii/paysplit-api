@@ -49,6 +49,11 @@ public class DojahKycService {
     public KycSessionResponse startOrResume(String email, String identityType, String identityNumber, boolean consent) {
         requireConfigured();
         AppUser user = requireUser(email);
+        KycSessionEntity newest = sessions.findFirstByUserIdOrderByCreatedAtDesc(user.getId()).orElse(null);
+        if (newest != null && "NEEDS_REVIEW".equals(newest.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Your verification is awaiting manual review. You cannot start another one yet.");
+        }
         KycSessionEntity session = sessions
                 .findFirstByUserIdAndStatusInOrderByCreatedAtDesc(user.getId(), ACTIVE_STATUSES)
                 .orElseGet(() -> {
