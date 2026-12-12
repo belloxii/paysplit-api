@@ -4,7 +4,11 @@ import io.swagger.v3.oas.annotations.OpenAPIDefinition;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.info.Info;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import org.springdoc.core.customizers.OperationCustomizer;
+import java.util.Set;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Bean;
 
 @Configuration
 @OpenAPIDefinition(info = @Info(
@@ -14,4 +18,16 @@ import org.springframework.context.annotation.Configuration;
 @SecurityScheme(name = "bearerAuth", type = SecuritySchemeType.HTTP,
         scheme = "bearer", bearerFormat = "JWT",
         description = "Paste the PaySplit access token without the Bearer prefix.")
-public class OpenApiConfig {}
+public class OpenApiConfig {
+    @Bean
+    OperationCustomizer bearerSecurityForProtectedOperations() {
+        Set<String> publicControllers = Set.of("AuthController", "HealthController");
+        return (operation, handlerMethod) -> {
+            String controller = handlerMethod.getBeanType().getSimpleName();
+            if (!publicControllers.contains(controller) && !controller.contains("Webhook")) {
+                operation.addSecurityItem(new SecurityRequirement().addList("bearerAuth"));
+            }
+            return operation;
+        };
+    }
+}
