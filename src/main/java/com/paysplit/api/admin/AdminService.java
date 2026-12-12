@@ -215,10 +215,17 @@ public class AdminService {
         SalaryScheduleEntity userSchedule = salarySchedules.findByUserId(userId).orElse(null);
         List<BeneficiarySummary> beneficiarySummaries = beneficiaries.findAllByUserIdAndArchivedFalseOrderByCreatedAtDesc(userId)
                 .stream().map(item -> beneficiarySummary(item, userRuleEntities, userSchedule)).toList();
+        ZoneId businessZone = ZoneId.of("Africa/Lagos");
+        LocalDate monthStartDate = LocalDate.now(businessZone).withDayOfMonth(1);
+        Instant monthStart = monthStartDate.atStartOfDay(businessZone).toInstant();
+        Instant nextMonthStart = monthStartDate.plusMonths(1).atStartOfDay(businessZone).toInstant();
         List<RuleSummary> ruleSummaries = userRuleEntities.stream()
                 .map(rule -> new RuleSummary(rule.getId(), rule.getName(), rule.getType().name(),
                         rule.getValue(), rule.getCurrency(), rule.getPriority(), rule.isEnabled(),
-                        rule.getDestinationType(), rule.getDestinationReference())).toList();
+                        rule.getDestinationType(), rule.getDestinationReference(), rule.getCreatedAt(),
+                        allocationEntries.sumAutomaticAllocatedForRule(rule.getId(), monthStart, nextMonthStart,
+                                List.of("POSTED", "PENDING_TRANSFER", "PROCESSING", "TRANSFER_PENDING",
+                                        "PENDING_REVIEW", "TRANSFER_SUCCESSFUL")))).toList();
         VirtualAccountEntity salaryAccount = virtualAccounts
                 .findFirstByUserIdAndAccountTypeOrderByCreatedAtDesc(userId, "STATIC").orElse(null);
         SalaryAccountSummary salarySummary = salaryAccount == null ? null : new SalaryAccountSummary(
@@ -526,7 +533,8 @@ public class AdminService {
     public record BeneficiarySummary(UUID id, String accountName, String bankName,
             String maskedAccountNumber, String category, LocalDate nextSplitDate, Instant createdAt) {}
     public record RuleSummary(UUID id, String name, String type, long value, String currency,
-            int priority, boolean enabled, String destinationType, String destinationReference) {}
+            int priority, boolean enabled, String destinationType, String destinationReference,
+            Instant createdAt, long allocatedThisMonthMinor) {}
     public record KycReviewSummary(String referenceId, String status, Instant completedAt,
             Instant reviewedAt, UUID reviewedBy, String reviewReason, String providerStatus, String idType,
             Boolean providerOverallStatus, Boolean amlStatus, Boolean identityChecksPassed,
