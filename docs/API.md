@@ -30,4 +30,4 @@ The limiter is in-memory and applies per application instance. A horizontally sc
 
 ## Privacy and data export
 
-Authenticated users can download their profile, KYC status, salary schedule, salary collection account, wallets, beneficiaries, split rules, deposits and transfers from `GET /api/v1/profile/export`. The export is audited and contains the user's own beneficiary and salary-account numbers. It does not include password hashes, authentication tokens, or raw identity-provider payloads. Store the downloaded file securely.
+Authenticated users can download their profile, KYC status and safe Dojah provider summary (ID type, AML, identity and liveness outcomes), salary schedule, notification preferences, salary collection account, wallets, beneficiaries, split rules, deposits and transfers from `GET /api/v1/profile/export`. The export is audited and contains the user's own beneficiary and salary-account numbers. It does not include password hashes, authentication tokens, or raw identity-provider payloads. Store the downloaded file securely.
