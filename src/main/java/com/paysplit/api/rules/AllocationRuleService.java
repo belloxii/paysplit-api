@@ -36,7 +36,7 @@ public class AllocationRuleService {
 
     @Transactional(readOnly = true)
     public List<AllocationRuleResponse> list(String email) {
-        UUID userId = requireUserForUpdate(email).getId();
+        UUID userId = requireUser(email).getId();
         return rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(userId).stream()
                 .map(AllocationRuleResponse::from).toList();
     }
@@ -61,9 +61,10 @@ public class AllocationRuleService {
 
     @Transactional
     public AllocationRuleResponse update(String email, UUID ruleId, AllocationRuleRequest request) {
-        UUID userId = requireUser(email).getId();
+        UUID userId = requireUserForUpdate(email).getId();
         AllocationRuleEntity rule = findOwnedRule(ruleId, userId);
         validateValue(request.type(), request.value());
+        validatePriority(request.priority());
         String destinationType = normaliseType(request.destinationType());
         String destinationReference = cleanReference(request.destinationReference());
         validateDestination(userId, destinationType, destinationReference);
