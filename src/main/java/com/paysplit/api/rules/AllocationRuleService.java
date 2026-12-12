@@ -36,19 +36,20 @@ public class AllocationRuleService {
 
     @Transactional(readOnly = true)
     public List<AllocationRuleResponse> list(String email) {
-        UUID userId = requireUser(email).getId();
+        UUID userId = requireUserForUpdate(email).getId();
         return rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(userId).stream()
                 .map(AllocationRuleResponse::from).toList();
     }
 
     @Transactional
     public AllocationRuleResponse create(String email, AllocationRuleRequest request) {
-        AppUser user = requireUser(email);
+        AppUser user = requireUserForUpdate(email);
         validateValue(request.type(), request.value());
+        validatePriority(request.priority());
         String destinationType = normaliseType(request.destinationType());
         String destinationReference = cleanReference(request.destinationReference());
         validateDestination(user.getId(), destinationType, destinationReference);
-        ensureUniqueWalletRule(user.getId(), destinationType, destinationReference, null);
+        ensureUniqueDestination(user.getId(), destinationType, destinationReference, null);
         AllocationRuleEntity saved = rules.save(new AllocationRuleEntity(user.getId(), request.name().trim(),
                 request.type(), request.value(), request.priority(), request.enabled(),
                 destinationType, destinationReference));
@@ -66,7 +67,7 @@ public class AllocationRuleService {
         String destinationType = normaliseType(request.destinationType());
         String destinationReference = cleanReference(request.destinationReference());
         validateDestination(userId, destinationType, destinationReference);
-        ensureUniqueWalletRule(userId, destinationType, destinationReference, ruleId);
+        ensureUniqueDestination(userId, destinationType, destinationReference, ruleId);
         rule.update(request.name().trim(), request.type(), request.value(), request.priority(),
                 request.enabled(), destinationType, destinationReference);
         auditEvents.record(userId, "ALLOCATION_RULE", rule.getId(), "RULE_UPDATED",
@@ -118,14 +119,14 @@ public class AllocationRuleService {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported allocation destination type.");
     }
 
-    private void ensureUniqueWalletRule(UUID userId, String type, String reference, UUID excludedRuleId) {
-        if (!"WALLET".equals(type)) return;
+    private void ensureUniqueDestination(UUID userId, String type, String reference, UUID excludedRuleId) {
+        if (!"WALLET".equals(type) && !"BENEFICIARY".equals(type)) return;
         boolean duplicate = rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(userId).stream()
-                .anyMatch(existing -> "WALLET".equalsIgnoreCase(existing.getDestinationType())
+                .anyMatch(existing -> type.equalsIgnoreCase(existing.getDestinationType())
                         && reference.equals(existing.getDestinationReference())
                         && !existing.getId().equals(excludedRuleId));
         if (duplicate) throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "This savings wallet already has an allocation rule. Edit the existing rule instead.");
+                "This destination already has an allocation rule. Edit the existing rule instead.");
     }
 
     private UUID parseReference(String reference, String message) {
@@ -142,6 +143,18 @@ public class AllocationRuleService {
     }
     private AppUser requireUser(String email) {
         return users.findByEmailIgnoreCase(email).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+    }
+
+    private AppUser requireUserForUpdate(String email) {
+        return users.findByEmailIgnoreCaseForUpdate(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+    }
+
+    private void validatePriority(int priority) {
+        if (priority < 1 || priority > 10) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Rule priority must be between 1 and 10, with 1 being highest.");
+        }
     }
     private AllocationRuleEntity findOwnedRule(UUID id, UUID userId) {
         return rules.findByIdAndUserId(id, userId)
