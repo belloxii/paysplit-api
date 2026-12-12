@@ -112,20 +112,20 @@ public class FlutterwaveVirtualAccountService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Complete and pass identity verification before creating a permanent collection account.");
         }
-        if (!kycSession.hasNinConsent() || kycSession.getEncryptedNin() == null || kycSession.getEncryptedNin().isBlank()) {
+        if (!kycSession.hasIdentityConsent() || kycSession.getEncryptedIdentityNumber() == null || kycSession.getEncryptedIdentityNumber().isBlank()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Your NIN consent or securely stored NIN is unavailable. Please complete identity verification again.");
+                    "Your identity consent or securely stored identity number is unavailable. Please complete identity verification again.");
         }
-        if (Boolean.FALSE.equals(kycSession.getNinMatchesDojah())) {
+        if (Boolean.FALSE.equals(kycSession.getIdentityMatchesDojah())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "The NIN entered in PaySplit did not match the NIN returned by Dojah. Contact support before generating an account.");
+                    "The identity number entered in PaySplit did not match the identity number returned by Dojah. Contact support before generating an account.");
         }
         if (user.getPhone() == null || user.getPhone().isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Add a phone number to your profile before creating a collection account.");
         }
 
-        String fingerprint = fingerprint(user.getId(), "NIN");
+        String identityType = kycSession.getCapturedIdentityType();\n        String fingerprint = fingerprint(user.getId(), identityType);
         var byKey = accounts.findByUserIdAndIdempotencyKey(user.getId(), key);
         if (byKey.isPresent()) {
             VirtualAccountEntity prior = byKey.get();
@@ -156,7 +156,7 @@ public class FlutterwaveVirtualAccountService {
         body.put("amount", 0);
         body.put("is_permanent", true);
         body.put("narration", "PaySplit salary collection");
-        body.put("nin", dataCrypto.decrypt(kycSession.getEncryptedNin()));
+        body.put(identityType.toLowerCase(java.util.Locale.ROOT), dataCrypto.decrypt(kycSession.getEncryptedIdentityNumber()));
 
         try {
             JsonNode response = client.post().uri("/virtual-account-numbers")
@@ -175,7 +175,7 @@ public class FlutterwaveVirtualAccountService {
             VirtualAccountEntity entity = accounts.save(new VirtualAccountEntity(
                     user.getId(), txRef, key, fingerprint, accountNumber, bankName,
                     data.path("flw_ref").asText(null), data.path("note").asText("Permanent PaySplit collection account")));
-            kycSession.clearNinAfterProvisioning();
+            kycSession.clearIdentityAfterProvisioning();
             return VirtualAccountResponse.from(entity);
         } catch (RestClientException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
