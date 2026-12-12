@@ -387,7 +387,9 @@ public class AdminService {
     public record RuleSummary(UUID id, String name, String type, long value, String currency,
             int priority, boolean enabled, String destinationType, String destinationReference) {}
     public record KycReviewSummary(String referenceId, String status, Instant completedAt,
-            Instant reviewedAt, String reviewReason) {}
+            Instant reviewedAt, UUID reviewedBy, String reviewReason, String providerStatus,
+            Boolean providerOverallStatus, Boolean amlStatus, Boolean identityChecksPassed,
+            Boolean livenessPassed) {}
     public record SplitRunSummary(UUID depositId, long salaryAmountMinor, long allocatedMinor,
             long remainingMinor, String status, Instant createdAt, List<AllocationSummary> allocations,
             List<SkippedRuleSummary> skippedRules) {}
