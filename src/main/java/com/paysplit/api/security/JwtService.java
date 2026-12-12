@@ -16,6 +16,7 @@ public class JwtService {
 
     private final SecretKey signingKey;
     private final long expirationMillis;
+    @Value("${app.jwt.remember-me-expiration-ms:2592000000}") private long rememberMeExpirationMillis;
 
     public JwtService(
             @Value("${app.jwt.secret}") String secret,
@@ -25,12 +26,17 @@ public class JwtService {
     }
 
     public String issueToken(UserDetails user) {
+        return issueToken(user, false);
+    }
+
+    public String issueToken(UserDetails user, boolean rememberMe) {
         Instant now = Instant.now();
+        long tokenLifetime = getExpirationMillis(rememberMe);
         return Jwts.builder()
                 .subject(user.getUsername())
                 .issuedAt(Date.from(now))
                 .claim("issuedAtMillis", now.toEpochMilli())
-                .expiration(Date.from(now.plusMillis(expirationMillis)))
+                .expiration(Date.from(now.plusMillis(tokenLifetime)))
                 .signWith(signingKey)
                 .compact();
     }
@@ -56,5 +62,9 @@ public class JwtService {
 
     public long getExpirationMillis() {
         return expirationMillis;
+    }
+
+    public long getExpirationMillis(boolean rememberMe) {
+        return rememberMe ? rememberMeExpirationMillis : expirationMillis;
     }
 }
