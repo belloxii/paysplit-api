@@ -18,7 +18,7 @@ public class KycSessionController {
     @PostMapping("/sessions")
     public KycSessionResponse start(@AuthenticationPrincipal UserDetails principal,
             @Valid @RequestBody StartKycSessionRequest request) {
-        return kyc.startOrResume(principal.getUsername(), request.nin(), request.consent());
+        return kyc.startOrResume(principal.getUsername(), request.identityType(), request.identityNumber(), request.consent());
     }
 
     @GetMapping("/sessions/current")
