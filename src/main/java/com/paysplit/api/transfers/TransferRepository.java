@@ -7,12 +7,34 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface TransferRepository extends JpaRepository<TransferEntity, UUID> {
     Optional<TransferEntity> findByUserIdAndIdempotencyKey(UUID userId, String idempotencyKey);
     Optional<TransferEntity> findByReference(String reference);
     List<TransferEntity> findAllByUserIdOrderByCreatedAtDesc(UUID userId);
     Page<TransferEntity> findAllByUserIdOrderByCreatedAtDesc(UUID userId, Pageable pageable);
+
+    @Query("""
+            select t from TransferEntity t
+            where t.userId = :userId
+              and (:status is null or :status = '' or lower(t.status) = lower(:status))
+              and (:query is null or :query = ''
+                   or lower(t.reference) like lower(concat('%', :query, '%'))
+                   or lower(coalesce(t.narration, '')) like lower(concat('%', :query, '%'))
+                   or lower(coalesce(t.providerTransferId, '')) like lower(concat('%', :query, '%'))
+                   or exists (select b.id from BeneficiaryEntity b where b.id = t.beneficiaryId
+                              and b.userId = t.userId
+                              and (lower(b.accountName) like lower(concat('%', :query, '%'))
+                                   or lower(b.bankName) like lower(concat('%', :query, '%')))))
+              and (:from is null or t.createdAt >= :from)
+              and (:to is null or t.createdAt < :to)
+            """)
+    Page<TransferEntity> searchUserTransfers(@Param("userId") UUID userId,
+            @Param("status") String status, @Param("query") String query,
+            @Param("from") Instant from, @Param("to") Instant to, Pageable pageable);
+
     Page<TransferEntity> findAllByUserIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDesc(
             UUID userId, Instant from, Instant to, Pageable pageable);
     long countByStatus(String status);
