@@ -31,9 +31,10 @@ public class NotificationService {
 
     @Transactional
     public void create(UUID userId, String type, String title, String body) {
-        notifications.save(new NotificationEntity(userId, type, title, body));
-        boolean emailEnabled = preferences.findById(userId)
-                .map(NotificationPreferenceEntity::isEmailEnabled).orElse(false);
+        NotificationPreferenceEntity preference = preferences.findById(userId).orElse(null);
+        boolean inAppEnabled = preference == null || preference.isInAppEnabled();
+        boolean emailEnabled = preference != null && preference.isEmailEnabled();
+        if (inAppEnabled) notifications.save(new NotificationEntity(userId, type, title, body));
         if (!emailEnabled) return;
 
         AppUser user = users.findById(userId).orElse(null);
