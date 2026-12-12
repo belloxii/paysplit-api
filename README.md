@@ -89,6 +89,8 @@ All private routes require a bearer token returned by registration or login. All
 | POST | `/api/v1/virtual-accounts/permanent` | Provision one reusable static NGN salary collection account after approved KYC and explicit BVN/NIN consent |
 | GET | `/api/v1/virtual-accounts` | List the user's collection accounts |
 | POST | `/api/v1/kyc/sessions` | Start or resume Dojah EasyOnboard |
+| GET | `/api/v1/admin/salary-deposits` | List recent confirmed customer salary collections for the admin dashboard |
+| GET | `/api/v1/admin/users?status=VERIFIED` | Filter the administrator employee directory by verification status |
 | GET | `/api/v1/admin/kyc/reviews` | List KYC sessions awaiting administrator review |
 | POST | `/api/v1/admin/kyc/reviews/{sessionId}/decision` | Record an audited manual KYC decision |
 | POST | `/api/v1/admin/salary-payins` | Create an administrator-initiated Flutterwave test checkout for an eligible user |
