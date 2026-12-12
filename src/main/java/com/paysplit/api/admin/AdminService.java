@@ -26,6 +26,8 @@ import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
 import com.paysplit.api.wallet.WalletAccountRepository;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -177,13 +179,20 @@ public class AdminService {
     }
 
     @Transactional(readOnly = true)
-    public PaymentIntentPage paymentOperations(String adminEmail, String status, int page, int size) {
+    public PaymentIntentPage paymentOperations(String adminEmail, String status, String query,
+            LocalDate from, LocalDate to, int page, int size) {
         requireAdmin(adminEmail);
         validatePage(page, size);
+        String term = query == null ? "" : query.trim();
+        if (term.length() > 120 || ((from == null) != (to == null))
+                || (from != null && (from.isAfter(to) || from.plusDays(366).isBefore(to)))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid payment search or date range.");
+        }
+        Instant fromInstant = from == null ? null : from.atStartOfDay(ZoneId.of("Africa/Lagos")).toInstant();
+        Instant toInstant = to == null ? null : to.plusDays(1).atStartOfDay(ZoneId.of("Africa/Lagos")).toInstant();
         PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-        Page<PaymentIntentEntity> result = status == null || status.isBlank()
-                ? paymentIntents.findAllByOrderByCreatedAtDesc(pageable)
-                : paymentIntents.findAllByStatusIgnoreCaseOrderByCreatedAtDesc(status.trim(), pageable);
+        Page<PaymentIntentEntity> result = paymentIntents.searchAdmin(
+                status == null ? "" : status.trim(), term, fromInstant, toInstant, pageable);
         List<PaymentOperation> content = result.getContent().stream().map(this::paymentOperation).toList();
         return new PaymentIntentPage(content, result.getNumber(), result.getSize(),
                 result.getTotalElements(), result.getTotalPages());
