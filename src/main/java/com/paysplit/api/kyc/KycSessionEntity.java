@@ -31,6 +31,11 @@ public class KycSessionEntity {
     @Column(name = "nin_consent", nullable = false) private boolean ninConsent;
     @Column(name = "nin_provisioned", nullable = false) private boolean ninProvisioned;
     @Column(name = "nin_matches_dojah") private Boolean ninMatchesDojah;
+    @Column(name = "encrypted_identity_number", columnDefinition = "TEXT") private String encryptedIdentityNumber;
+    @Column(name = "captured_identity_type", length = 3) private String capturedIdentityType;
+    @Column(name = "identity_consent", nullable = false) private boolean identityConsent;
+    @Column(name = "identity_provisioned", nullable = false) private boolean identityProvisioned;
+    @Column(name = "identity_matches_dojah") private Boolean identityMatchesDojah;
     protected KycSessionEntity() {}
     public KycSessionEntity(UUID userId, String referenceId) {
         this.id = UUID.randomUUID(); this.userId = userId; this.referenceId = referenceId;
@@ -59,10 +64,27 @@ public class KycSessionEntity {
     }
     public void recordNinWebhookMatch(Boolean matches) { this.ninMatchesDojah = matches; }
     public void clearNinAfterProvisioning() { this.encryptedNin = null; this.ninConsent = false; this.ninProvisioned = true; }
+    public void captureIdentity(String encryptedNumber, String type, boolean consent) {
+        this.encryptedIdentityNumber = encryptedNumber;
+        this.capturedIdentityType = type;
+        this.identityConsent = consent;
+        // Keep legacy NIN fields synchronized while existing installations roll forward.
+        if ("NIN".equals(type)) captureNin(encryptedNumber, consent);
+    }
+    public void recordIdentityWebhookMatch(Boolean matches) { this.identityMatchesDojah = matches; }
+    public void clearIdentityAfterProvisioning() {
+        this.encryptedIdentityNumber = null; this.identityConsent = false; this.identityProvisioned = true;
+        this.encryptedNin = null; this.ninConsent = false; this.ninProvisioned = true;
+    }
+    public String getEncryptedIdentityNumber() { return encryptedIdentityNumber != null ? encryptedIdentityNumber : encryptedNin; }
+    public String getCapturedIdentityType() { return capturedIdentityType != null ? capturedIdentityType : "NIN"; }
+    public boolean hasIdentityConsent() { return identityConsent || ninConsent; }
+    public Boolean getIdentityMatchesDojah() { return identityMatchesDojah != null ? identityMatchesDojah : ninMatchesDojah; }
+    public boolean isIdentityCaptured() { return identityProvisioned || ninProvisioned || (getEncryptedIdentityNumber() != null && !getEncryptedIdentityNumber().isBlank()); }
     public String getEncryptedNin() { return encryptedNin; }
     public boolean hasNinConsent() { return ninConsent; }
     public Boolean getNinMatchesDojah() { return ninMatchesDojah; }
-    public boolean isNinCaptured() { return ninProvisioned || (encryptedNin != null && !encryptedNin.isBlank()); }
+    public boolean isNinCaptured() { return isIdentityCaptured(); }
     public void recordAdminReview(UUID reviewerId, String decision, String reason) {
         if (!"NEEDS_REVIEW".equals(status)) throw new IllegalStateException("Only sessions awaiting manual review can be decided.");
         if (!"APPROVED".equals(decision) && !"REJECTED".equals(decision)) throw new IllegalArgumentException("Unsupported KYC review decision.");
