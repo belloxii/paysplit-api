@@ -9,6 +9,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.paysplit.api.deposits.DepositService;
+import com.paysplit.api.kyc.KycSessionEntity;
+import com.paysplit.api.kyc.KycSessionRepository;
+import com.paysplit.api.user.AppUserRepository;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.UUID;
@@ -33,9 +36,17 @@ class PaySplitWorkflowIntegrationTest {
     @Autowired
     private DepositService depositService;
 
+    @Autowired
+    private AppUserRepository users;
+
+    @Autowired
+    private KycSessionRepository kycSessions;
+
     @Test
     void userCanCreateRulesPreviewAndSimulateAnIdempotentDeposit() throws Exception {
-        String token = register("workflow-" + UUID.randomUUID() + "@example.test");
+        String email = "workflow-" + UUID.randomUUID() + "@example.test";
+        String token = register(email);
+        approveKyc(email);
 
         MvcResult fixedRuleResult = mockMvc.perform(post("/api/v1/rules")
                         .header("Authorization", bearer(token))
@@ -183,6 +194,7 @@ class PaySplitWorkflowIntegrationTest {
     void salaryScheduleTracksVerifiedDepositsAndManualRunsIdempotently() throws Exception {
         String email = "salary-cycle-" + UUID.randomUUID() + "@example.test";
         String token = register(email);
+        approveKyc(email);
         LocalDate nextPayDate = LocalDate.now(ZoneId.of("Africa/Lagos")).plusDays(7);
 
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/salary-schedule")
@@ -260,6 +272,13 @@ class PaySplitWorkflowIntegrationTest {
 
     private record SchedulePayload(String frequency, LocalDate nextPayDate,
             Long expectedAmountMinor, boolean active, String notes) {}
+
+    private void approveKyc(String email) {
+        var user = users.findByEmailIgnoreCase(email).orElseThrow();
+        KycSessionEntity session = new KycSessionEntity(user.getId(), "TEST-KYC-" + UUID.randomUUID());
+        session.updateStatus("APPROVED");
+        kycSessions.save(session);
+    }
 
     private String register(String email) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/v1/auth/register")
