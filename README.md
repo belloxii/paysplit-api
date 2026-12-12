@@ -64,7 +64,9 @@ curl http://localhost:8080/api/v1/health
 
 See [Provider integrations](docs/PROVIDER-INTEGRATIONS.md) for dashboard setup, webhook URLs and key generation. Keep all provider secrets and data-protection keys in backend deployment secrets. Never commit them or expose them as `NEXT_PUBLIC_*`.
 
-## API routes
+## API
+
+See [API documentation](docs/API.md) for the generated OpenAPI/Swagger UI, health endpoints, rate limits and personal-data export. routes
 
 All private routes require a bearer token returned by registration or login. All user-owned resources are scoped to the authenticated user.
 
