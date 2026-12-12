@@ -124,7 +124,7 @@ public class DojahKycService {
     }
 
     private boolean isTerminal(String status) {
-        return Set.of("APPROVED", "NEEDS_REVIEW", "FAILED", "ABANDONED").contains(status);
+        return Set.of("APPROVED", "NEEDS_REVIEW", "REJECTED", "FAILED", "ABANDONED").contains(status);
     }
 
     private AppUser requireUser(String email) {
