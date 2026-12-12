@@ -201,6 +201,17 @@ public class AdminService {
     }
 
 
+
+    @Transactional
+    public PaymentIntentResponse verifyAdminSalaryPayIn(String adminEmail, String txRef, long transactionId) {
+        requireAdmin(adminEmail);
+        PaymentIntentResponse verified = flutterwave.verifyAdminSalaryPayIn(adminEmail, txRef, transactionId);
+        audit.record(users.findByEmailIgnoreCase(adminEmail).orElseThrow().getId(),
+                "PAYMENT_INTENT", verified.id(), "ADMIN_SALARY_PAYIN_RETURN_VERIFIED",
+                Map.of("txRef", txRef, "providerStatus", verified.status()));
+        return verified;
+    }
+
     @Transactional(readOnly = true)
     public AdminSalaryPayInPage adminSalaryPayIns(String adminEmail, int page, int size) {
         requireAdmin(adminEmail);
