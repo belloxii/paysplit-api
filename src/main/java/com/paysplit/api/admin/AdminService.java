@@ -247,7 +247,7 @@ public class AdminService {
                 .filter(intent -> "SUCCESSFUL".equalsIgnoreCase(intent.getStatus()))
                 .filter(intent -> deposits.findBySourceAndExternalReference("FLUTTERWAVE", intent.getTxRef()).isEmpty())
                 .count();
-        return new ReconciliationOverview(paymentIntents.count(), successful, depositsCount,
+        return new ReconciliationOverview(customerIntents.size(), successful, depositsCount,
                 missingDeposit, initiated, failed);
     }
 
