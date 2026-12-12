@@ -125,7 +125,8 @@ public class FlutterwaveVirtualAccountService {
                     "Add a phone number to your profile before creating a collection account.");
         }
 
-        String identityType = kycSession.getCapturedIdentityType();\n        String fingerprint = fingerprint(user.getId(), identityType);
+        String identityType = kycSession.getCapturedIdentityType();
+        String fingerprint = fingerprint(user.getId(), identityType);
         var byKey = accounts.findByUserIdAndIdempotencyKey(user.getId(), key);
         if (byKey.isPresent()) {
             VirtualAccountEntity prior = byKey.get();
