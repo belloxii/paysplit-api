@@ -102,8 +102,8 @@ public class AdminService {
                 + kyc.countUsersByLatestStatus("PENDING");
         return new Overview(total, approved, Math.max(0, total - approved), pendingVerification,
                 deposits.countBySourceAndStatus("FLUTTERWAVE", "SUCCESSFUL"),
-                deposits.sumAmountMinorBySourceAndStatus("FLUTTERWAVE", "SUCCESSFUL"),
-                deposits.countDistinctUsersBySourceAndStatus("FLUTTERWAVE", "SUCCESSFUL"),
+                deposits.sumPaidAmountMinor(),
+                deposits.countPaidUsers(),
                 transfers.countByStatus("PENDING") + transfers.countByStatus("PENDING_REVIEW"),
                 transfers.countByStatus("FAILED"));
     }
@@ -457,8 +457,7 @@ public class AdminService {
         String reason = eligible ? null : !"APPROVED".equals(status)
                 ? "KYC is not approved" : "Salary collection account is not active";
         SalaryScheduleEntity schedule = salarySchedules.findByUserId(user.getId()).orElse(null);
-        long totalSalaryPaidMinor = deposits.sumAmountMinorByUserIdAndSourceAndStatus(
-                user.getId(), "FLUTTERWAVE", "SUCCESSFUL");
+        long totalSalaryPaidMinor = deposits.sumPaidAmountMinorByUserId(user.getId());
         return new UserSummary(user.getId(), user.getFullName(), user.getEmail(),
                 user.getCreatedAt(), user.getCountryCode(), user.getPhone(), status,
                 virtualAccounts.countByUserId(user.getId()) > 0, eligible, reason,

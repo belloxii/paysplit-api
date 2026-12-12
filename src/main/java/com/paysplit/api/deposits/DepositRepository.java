@@ -19,22 +19,23 @@ public interface DepositRepository extends JpaRepository<DepositEntity, UUID> {
     List<DepositEntity> findAllByUserIdOrderByReceivedAtDesc(UUID userId);
     long countBySourceAndStatus(String source, String status);
 
-    @Query("select coalesce(sum(d.amountMinor), 0) from DepositEntity d where d.source = :source and d.status = :status")
-    long sumAmountMinorBySourceAndStatus(@Param("source") String source, @Param("status") String status);
     Page<DepositEntity> findAllByUserIdOrderByReceivedAtDesc(UUID userId, Pageable pageable);
 
     Page<DepositEntity> findAllBySourceAndStatusOrderByReceivedAtDesc(
             String source, String status, Pageable pageable);
 
+    /** Money paid in through Flutterwave, including administrator test salary pay-ins. */
     @Query("select coalesce(sum(d.amountMinor), 0) from DepositEntity d "
-            + "where d.userId = :userId and d.source = :source and d.status = :status")
-    long sumAmountMinorByUserIdAndSourceAndStatus(@Param("userId") UUID userId,
-            @Param("source") String source, @Param("status") String status);
+            + "where d.source in ('FLUTTERWAVE', 'FLUTTERWAVE_ADMIN_TEST') and d.status = 'SUCCESSFUL'")
+    long sumPaidAmountMinor();
+
+    @Query("select coalesce(sum(d.amountMinor), 0) from DepositEntity d where d.userId = :userId "
+            + "and d.source in ('FLUTTERWAVE', 'FLUTTERWAVE_ADMIN_TEST') and d.status = 'SUCCESSFUL'")
+    long sumPaidAmountMinorByUserId(@Param("userId") UUID userId);
 
     @Query("select count(distinct d.userId) from DepositEntity d "
-            + "where d.source = :source and d.status = :status")
-    long countDistinctUsersBySourceAndStatus(@Param("source") String source,
-            @Param("status") String status);
+            + "where d.source in ('FLUTTERWAVE', 'FLUTTERWAVE_ADMIN_TEST') and d.status = 'SUCCESSFUL'")
+    long countPaidUsers();
 
 
     @Query("""
