@@ -5,6 +5,8 @@ import com.paysplit.api.beneficiaries.BeneficiaryDataCrypto;
 import com.paysplit.api.beneficiaries.BeneficiaryRepository;
 import com.paysplit.api.deposits.DepositRepository;
 import com.paysplit.api.kyc.KycSessionRepository;
+import com.paysplit.api.notifications.NotificationPreferenceEntity;
+import com.paysplit.api.notifications.NotificationPreferenceRepository;
 import com.paysplit.api.payments.VirtualAccountEntity;
 import com.paysplit.api.payments.VirtualAccountRepository;
 import com.paysplit.api.rules.AllocationRuleRepository;
@@ -32,13 +34,15 @@ public class UserDataExportService {
     private final SalaryScheduleRepository salarySchedules;
     private final KycSessionRepository kyc;
     private final VirtualAccountRepository virtualAccounts;
+    private final NotificationPreferenceRepository notificationPreferences;
     private final AuditEventService audit;
 
     public UserDataExportService(AppUserRepository users, WalletAccountRepository wallets,
             BeneficiaryRepository beneficiaries, BeneficiaryDataCrypto beneficiaryCrypto,
             AllocationRuleRepository rules, DepositRepository deposits, TransferRepository transfers,
             SalaryScheduleRepository salarySchedules, KycSessionRepository kyc,
-            VirtualAccountRepository virtualAccounts, AuditEventService audit) {
+            VirtualAccountRepository virtualAccounts, NotificationPreferenceRepository notificationPreferences,
+            AuditEventService audit) {
         this.users = users;
         this.wallets = wallets;
         this.beneficiaries = beneficiaries;
@@ -49,6 +53,7 @@ public class UserDataExportService {
         this.salarySchedules = salarySchedules;
         this.kyc = kyc;
         this.virtualAccounts = virtualAccounts;
+        this.notificationPreferences = notificationPreferences;
         this.audit = audit;
     }
 
@@ -88,6 +93,11 @@ public class UserDataExportService {
                 .findFirstByUserIdAndAccountTypeOrderByCreatedAtDesc(user.getId(), "STATIC")
                 .map(item -> new SalaryAccountExport(item.getBankName(), item.getAccountNumber(),
                         item.getAccountType(), item.getStatus(), item.getTxRef())).orElse(null);
+        NotificationPreferenceEntity preference = notificationPreferences.findById(user.getId()).orElse(null);
+        NotificationPreferencesExport notificationSettings = preference == null
+                ? new NotificationPreferencesExport(true, false, false)
+                : new NotificationPreferencesExport(preference.isInAppEnabled(),
+                        preference.isEmailEnabled(), preference.isSmsEnabled());
         KycExport verification = kyc.findFirstByUserIdOrderByCreatedAtDesc(user.getId())
                 .map(item -> new KycExport(item.getReferenceId(), item.getStatus(), item.getCreatedAt(),
                         item.getCompletedAt(), item.getReviewedAt(), item.getReviewedBy(), item.getReviewReason(), item.getProviderStatus(),
@@ -103,11 +113,11 @@ public class UserDataExportService {
                 new ProfileExport(user.getId(), user.getAccountId(), user.getFullName(), user.getEmail(),
                         user.getPhone(), user.getCountryCode(), user.getCurrency(), user.getEmployerName(),
                         user.isEmailVerified(), user.getCreatedAt()),
-                verification, salary, salaryAccount, walletData, beneficiaryData, ruleData, depositData, transferData);
+                verification, salary, salaryAccount, notificationSettings, walletData, beneficiaryData, ruleData, depositData, transferData);
     }
 
     public record UserDataExport(Instant exportedAt, ProfileExport profile, KycExport kyc,
-            SalaryExport salarySchedule, SalaryAccountExport salaryCollectionAccount, List<WalletExport> wallets, List<BeneficiaryExport> beneficiaries,
+            SalaryExport salarySchedule, SalaryAccountExport salaryCollectionAccount, NotificationPreferencesExport notificationPreferences, List<WalletExport> wallets, List<BeneficiaryExport> beneficiaries,
             List<RuleExport> splitRules, List<DepositExport> deposits, List<TransferExport> transfers) {}
     public record ProfileExport(UUID id, String accountId, String fullName, String email, String phone,
             String countryCode, String currency, String employerName, boolean emailVerified, Instant createdAt) {}
@@ -117,6 +127,7 @@ public class UserDataExportService {
     public record SalaryExport(String frequency, java.time.LocalDate nextPayDate,
             Long expectedAmountMinor, boolean active, String notes, Instant createdAt, Instant updatedAt) {}
     public record SalaryAccountExport(String bankName, String accountNumber, String accountType, String status, String providerReference) {}
+    public record NotificationPreferencesExport(boolean inAppEnabled, boolean emailEnabled, boolean smsEnabled) {}
     public record WalletExport(UUID id, String name, String type, String currency, long balanceMinor,
             Instant createdAt, Instant updatedAt) {}
     public record BeneficiaryExport(UUID id, String bankCode, String bankName, String accountName,
