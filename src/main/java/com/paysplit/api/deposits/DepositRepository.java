@@ -31,6 +31,7 @@ public interface DepositRepository extends JpaRepository<DepositEntity, UUID> {
                    or lower(coalesce(d.externalReference, '')) like lower(concat('%', :query, '%')))
               and (:from is null or d.receivedAt >= :from)
               and (:to is null or d.receivedAt < :to)
+            order by d.receivedAt desc
             """)
     Page<DepositEntity> searchUserDeposits(@Param("userId") UUID userId,
             @Param("status") String status, @Param("query") String query,
