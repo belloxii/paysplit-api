@@ -61,7 +61,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (path.startsWith("/api/v1/auth/")) return new Rule("auth", 10);
         if (path.startsWith("/api/v1/admin/")) return new Rule("admin", 60);
         if (path.startsWith("/api/v1/transfers") || path.startsWith("/api/v1/payments")
-                || path.startsWith("/api/v1/kyc")) return new Rule("money-and-kyc", 30);
+                || path.startsWith("/api/v1/kyc") || path.startsWith("/api/v1/profile")
+                || path.startsWith("/api/v1/beneficiaries") || path.startsWith("/api/v1/virtual-accounts")
+                || path.startsWith("/api/v1/wallets") || path.startsWith("/api/v1/salary-schedule")) {
+            return new Rule("sensitive-operations", 30);
+        }
         return null;
     }
 
