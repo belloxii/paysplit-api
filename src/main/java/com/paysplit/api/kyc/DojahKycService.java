@@ -91,16 +91,33 @@ public class DojahKycService {
         }
     }
 
+    /**
+     * Dojah's completed event means the widget flow finished, not that every
+     * compliance decision passed. Approve only when the overall result, AML
+     * screening, and every returned verification check explicitly pass.
+     * Missing or malformed compliance fields fail closed to NEEDS_REVIEW.
+     */
     private boolean passesAllChecks(JsonNode payload) {
-        if (!payload.path("status").asBoolean(false)) return false;
+        if (!payload.path("status").isBoolean() || !payload.path("status").asBoolean()) {
+            return false;
+        }
+
         JsonNode aml = payload.path("aml");
-        if (!aml.isMissingNode() && aml.has("status") && !aml.path("status").asBoolean(false)) return false;
+        if (!aml.isObject() || !aml.path("status").isBoolean() || !aml.path("status").asBoolean()) {
+            return false;
+        }
+
         JsonNode data = payload.path("data");
-        if (data.isObject()) {
-            Iterator<JsonNode> checks = data.elements();
-            while (checks.hasNext()) {
-                JsonNode check = checks.next();
-                if (check.isObject() && check.has("status") && !check.path("status").asBoolean(false)) return false;
+        if (!data.isObject() || data.isEmpty()) {
+            return false;
+        }
+
+        Iterator<JsonNode> checks = data.elements();
+        while (checks.hasNext()) {
+            JsonNode check = checks.next();
+            if (!check.isObject() || !check.path("status").isBoolean()
+                    || !check.path("status").asBoolean()) {
+                return false;
             }
         }
         return true;
