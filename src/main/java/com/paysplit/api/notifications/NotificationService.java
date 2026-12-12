@@ -47,6 +47,19 @@ public class NotificationService {
         }
     }
 
+
+    @Transactional
+    public void createTransactional(UUID userId, String type, String title, String body) {
+        notifications.save(new NotificationEntity(userId, type, title, body));
+        AppUser user = users.findById(userId).orElse(null);
+        if (user == null) return;
+        try {
+            email.send(user.getEmail(), title, body);
+        } catch (RuntimeException deliveryFailure) {
+            log.warn("PaySplit transactional email delivery failed; in-app notification was retained.");
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<NotificationResponse> list(String email) {
         UUID userId = users.findByEmailIgnoreCase(email)
