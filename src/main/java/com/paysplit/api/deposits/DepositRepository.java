@@ -22,6 +22,20 @@ public interface DepositRepository extends JpaRepository<DepositEntity, UUID> {
     long sumAmountMinorBySourceAndStatus(@Param("source") String source, @Param("status") String status);
     Page<DepositEntity> findAllByUserIdOrderByReceivedAtDesc(UUID userId, Pageable pageable);
 
+    Page<DepositEntity> findAllBySourceAndStatusOrderByReceivedAtDesc(
+            String source, String status, Pageable pageable);
+
+    @Query("select coalesce(sum(d.amountMinor), 0) from DepositEntity d "
+            + "where d.userId = :userId and d.source = :source and d.status = :status")
+    long sumAmountMinorByUserIdAndSourceAndStatus(@Param("userId") UUID userId,
+            @Param("source") String source, @Param("status") String status);
+
+    @Query("select count(distinct d.userId) from DepositEntity d "
+            + "where d.source = :source and d.status = :status")
+    long countDistinctUsersBySourceAndStatus(@Param("source") String source,
+            @Param("status") String status);
+
+
     @Query("""
             select d from DepositEntity d
             where d.userId = :userId
