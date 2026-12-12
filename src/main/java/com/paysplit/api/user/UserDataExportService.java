@@ -47,7 +47,7 @@ public class UserDataExportService {
         this.audit = audit;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public UserDataExport export(String email) {
         AppUser user = users.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
