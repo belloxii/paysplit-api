@@ -65,7 +65,8 @@ public class PaymentIntentEntity {
     public String getCurrency() { return currency; }
     public String getStatus() { return status; }
     public String getCheckoutUrl() { return checkoutUrl; }
-    public String getProviderTransactionId() { return providerTransactionId; }\n    public UUID getAdminInitiatedBy() { return adminInitiatedBy; }
+    public String getProviderTransactionId() { return providerTransactionId; }
+    public UUID getAdminInitiatedBy() { return adminInitiatedBy; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }
