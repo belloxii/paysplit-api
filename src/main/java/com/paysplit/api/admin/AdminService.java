@@ -190,7 +190,7 @@ public class AdminService {
         KycReviewSummary kycReview = latestKyc == null ? null : new KycReviewSummary(
                 latestKyc.getReferenceId(), latestKyc.getStatus(), latestKyc.getCompletedAt(),
                 latestKyc.getReviewedAt(), latestKyc.getReviewedBy(), latestKyc.getReviewReason(),
-                latestKyc.getProviderStatus(), latestKyc.getProviderOverallStatus(),
+                latestKyc.getProviderStatus(), latestKyc.getIdType(), latestKyc.getProviderOverallStatus(),
                 latestKyc.getAmlStatus(), latestKyc.getIdentityChecksPassed(),
                 latestKyc.getLivenessPassed());
         List<SplitRunSummary> splitRuns = recentDeposits.stream().map(deposit -> {
@@ -461,7 +461,7 @@ public class AdminService {
     public record RuleSummary(UUID id, String name, String type, long value, String currency,
             int priority, boolean enabled, String destinationType, String destinationReference) {}
     public record KycReviewSummary(String referenceId, String status, Instant completedAt,
-            Instant reviewedAt, UUID reviewedBy, String reviewReason, String providerStatus,
+            Instant reviewedAt, UUID reviewedBy, String reviewReason, String providerStatus, String idType,
             Boolean providerOverallStatus, Boolean amlStatus, Boolean identityChecksPassed,
             Boolean livenessPassed) {}
     public record SplitRunSummary(UUID depositId, long salaryAmountMinor, long allocatedMinor,
