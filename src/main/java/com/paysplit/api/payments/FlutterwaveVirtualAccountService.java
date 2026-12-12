@@ -175,6 +175,7 @@ public class FlutterwaveVirtualAccountService {
             VirtualAccountEntity entity = accounts.save(new VirtualAccountEntity(
                     user.getId(), txRef, key, fingerprint, accountNumber, bankName,
                     data.path("flw_ref").asText(null), data.path("note").asText("Permanent PaySplit collection account")));
+            kycSession.clearNinAfterProvisioning();
             return VirtualAccountResponse.from(entity);
         } catch (RestClientException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
