@@ -2,6 +2,7 @@ package com.paysplit.api.kyc;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.paysplit.api.audit.AuditEventService;
+import com.paysplit.api.beneficiaries.BeneficiaryDataCrypto;
 import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
 import com.paysplit.api.notifications.NotificationService;
@@ -10,6 +11,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.ArrayList;
 import java.util.List;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,6 +29,7 @@ public class DojahKycService {
     private final KycSessionRepository sessions;
     private final AuditEventService auditEvents;
     private final NotificationService notifications;
+    private final BeneficiaryDataCrypto dataCrypto;
     private final String widgetId;
     private final String appId;
     private final String publicKey;
@@ -33,15 +37,16 @@ public class DojahKycService {
     public DojahKycService(AppUserRepository users, KycSessionRepository sessions,
             AuditEventService auditEvents,
             NotificationService notifications,
+            BeneficiaryDataCrypto dataCrypto,
             @Value("${app.dojah.widget-id:}") String widgetId,
             @Value("${app.dojah.app-id:}") String appId,
             @Value("${app.dojah.public-key:}") String publicKey) {
-        this.users = users; this.sessions = sessions; this.auditEvents = auditEvents; this.notifications = notifications;
+        this.users = users; this.sessions = sessions; this.auditEvents = auditEvents; this.notifications = notifications; this.dataCrypto = dataCrypto;
         this.widgetId = widgetId; this.appId = appId; this.publicKey = publicKey;
     }
 
     @Transactional
-    public KycSessionResponse startOrResume(String email) {
+    public KycSessionResponse startOrResume(String email, String nin, boolean consent) {
         requireConfigured();
         AppUser user = requireUser(email);
         KycSessionEntity session = sessions
@@ -53,6 +58,7 @@ public class DojahKycService {
                             java.util.Map.of("provider", "DOJAH", "referenceId", reference));
                     return created;
                 });
+        session.captureNin(dataCrypto.encrypt(nin), consent);
         return KycSessionResponse.from(session, widgetId, appId, publicKey);
     }
 
@@ -87,6 +93,8 @@ public class DojahKycService {
         Boolean identityPassed = identityChecksPassed(payload.path("data"));
         Boolean livenessPassed = booleanValue(payload.path("data").path("selfie").path("status"));
         String idType = payload.path("id_type").asText(null);
+        Boolean ninMatchesDojah = compareNinFromWebhook(payload, idType, session);
+        if (ninMatchesDojah != null) session.recordNinWebhookMatch(ninMatchesDojah);
 
         // Provider evidence may arrive again after the session entered NEEDS_REVIEW.
         // Refresh the safe summary on every valid webhook, but never let a replay
@@ -116,6 +124,52 @@ public class DojahKycService {
         }
     }
 
+
+
+    /**
+     * Search only documented-looking NIN/identity-number keys. The supplied value
+     * is compared in memory and never persisted, returned, or logged. A missing
+     * provider identifier remains unknown (null), not a mismatch.
+     */
+    private Boolean compareNinFromWebhook(JsonNode payload, String idType, KycSessionEntity session) {
+        if (session.getEncryptedNin() == null || session.getEncryptedNin().isBlank()) return null;
+        String captured = dataCrypto.decrypt(session.getEncryptedNin());
+        List<String> candidates = new ArrayList<>();
+        collectNinCandidates(payload, idType, candidates);
+        if (candidates.isEmpty()) return null;
+        for (String candidate : candidates) {
+            if (candidate != null && MessageDigest.isEqual(
+                    captured.getBytes(StandardCharsets.UTF_8),
+                    candidate.replaceAll("\\s+", "").getBytes(StandardCharsets.UTF_8))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void collectNinCandidates(JsonNode node, String idType, List<String> candidates) {
+        if (node == null) return;
+        if (node.isObject()) {
+            var fields = node.fields();
+            while (fields.hasNext()) {
+                var field = fields.next();
+                String key = field.getKey().toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "");
+                JsonNode value = field.getValue();
+                boolean ninKey = Set.of("nin", "ninnumber", "ninno", "nationalidentificationnumber",
+                        "nationalidnumber", "identitynumber").contains(key);
+                boolean genericIdKey = "NIN".equalsIgnoreCase(idType)
+                        && Set.of("idnumber", "documentnumber", "governmentidnumber").contains(key);
+                if ((ninKey || genericIdKey) && value.isValueNode()) {
+                    String candidate = value.asText("");
+                    if (candidate.matches("[0-9]{11}")) candidates.add(candidate);
+                } else if (value.isContainerNode()) {
+                    collectNinCandidates(value, idType, candidates);
+                }
+            }
+        } else if (node.isArray()) {
+            node.forEach(child -> collectNinCandidates(child, idType, candidates));
+        }
+    }
 
     private Boolean booleanValue(JsonNode node) {
         return node != null && node.isBoolean() ? node.asBoolean() : null;
