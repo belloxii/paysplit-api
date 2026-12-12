@@ -49,6 +49,7 @@ class AdminKycReviewServiceTest {
         when(admin.getRole()).thenReturn("ADMIN");
         when(users.findByEmailIgnoreCase("admin@paysplit.test")).thenReturn(Optional.of(admin));
         session = new KycSessionEntity(userId, "PSKYC-review-test");
+        sessionId = session.getId();
         session.updateStatus("NEEDS_REVIEW");
         when(sessions.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
     }
