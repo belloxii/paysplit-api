@@ -21,6 +21,13 @@ public interface KycSessionRepository extends JpaRepository<KycSessionEntity, UU
     @Query("select session from KycSessionEntity session where session.id = :id")
     Optional<KycSessionEntity> findByIdForUpdate(@Param("id") UUID id);
 
-    @Query("select count(distinct k.userId) from KycSessionEntity k where k.status = :status")
-    long countDistinctUsersByStatus(@Param("status") String status);
+    @Query("""
+            select count(distinct k.userId) from KycSessionEntity k
+            where k.status = :status
+              and k.createdAt = (
+                  select max(latest.createdAt) from KycSessionEntity latest
+                  where latest.userId = k.userId
+              )
+            """)
+    long countUsersByLatestStatus(@Param("status") String status);
 }
