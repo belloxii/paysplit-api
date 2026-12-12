@@ -165,9 +165,11 @@ public class FlutterwaveTransferService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<TransferResponse> page(String email, LocalDate from, LocalDate to, int page, int size) {
-        if (page < 0 || size < 1 || size > 100 || ((from == null) != (to == null))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid transaction page or date range.");
+    public PageResponse<TransferResponse> page(String email, LocalDate from, LocalDate to,
+            String query, String status, int page, int size) {
+        if (page < 0 || size < 1 || size > 100 || ((from == null) != (to == null))
+                || (query != null && query.trim().length() > 120)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid transaction page, search or date range.");
         }
         if (from != null && (from.isAfter(to) || to.isAfter(LocalDate.now(ZoneId.of("Africa/Lagos")))
                 || from.plusDays(366).isBefore(to))) {
@@ -176,11 +178,10 @@ public class FlutterwaveTransferService {
         UUID userId = users.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED)).getId();
         var pageable = PageRequest.of(page, size);
-        var result = from == null
-                ? transfers.findAllByUserIdOrderByCreatedAtDesc(userId, pageable)
-                : transfers.findAllByUserIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDesc(
-                        userId, from.atStartOfDay(ZoneId.of("Africa/Lagos")).toInstant(),
-                        to.plusDays(1).atStartOfDay(ZoneId.of("Africa/Lagos")).toInstant(), pageable);
+        Instant fromInstant = from == null ? null : from.atStartOfDay(ZoneId.of("Africa/Lagos")).toInstant();
+        Instant toInstant = to == null ? null : to.plusDays(1).atStartOfDay(ZoneId.of("Africa/Lagos")).toInstant();
+        var result = transfers.searchUserTransfers(userId, status == null ? "" : status.trim(),
+                query == null ? "" : query.trim(), fromInstant, toInstant, pageable);
         return PageResponse.from(result.map(TransferResponse::from));
     }
 
