@@ -82,33 +82,37 @@ public class DojahKycService {
             case "completed" -> nextStatus = passesAllChecks(payload) ? "APPROVED" : "NEEDS_REVIEW";
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported Dojah verification status.");
         }
-        if (!isTerminal(session.getStatus())) {
-            Boolean overallStatus = booleanValue(payload.path("status"));
-            Boolean amlStatus = booleanValue(payload.path("aml").path("status"));
-            Boolean identityChecksPassed = identityChecksPassed(payload.path("data"));
-            Boolean livenessPassed = booleanValue(payload.path("data").path("selfie").path("status"));
-            session.updateProviderSummary(providerStatus, payload.path("id_type").asText(null),
-                    overallStatus, amlStatus, identityChecksPassed, livenessPassed);
-            if (!session.getStatus().equals(nextStatus)) {
-                session.updateStatus(nextStatus);
-                String notificationBody = "Your Dojah verification status is now "
-                        + nextStatus.replace("_", " ").toLowerCase() + ".";
-                if (List.of("APPROVED", "NEEDS_REVIEW", "FAILED", "ABANDONED").contains(nextStatus)) {
-                    notifications.createTransactional(session.getUserId(), "KYC",
-                            "Identity verification update", notificationBody);
-                } else {
-                    notifications.create(session.getUserId(), "KYC",
-                            "Identity verification update", notificationBody);
-                }
-                auditEvents.record(session.getUserId(), "KYC", session.getId(), "KYC_STATUS_UPDATED",
-                        java.util.Map.of("provider", "DOJAH", "status", nextStatus,
-                                "providerStatus", providerStatus,
-                                "idType", String.valueOf(payload.path("id_type").asText(null)),
-                                "overallStatus", String.valueOf(overallStatus),
-                                "amlStatus", String.valueOf(amlStatus),
-                                "identityChecksPassed", String.valueOf(identityChecksPassed),
-                                "livenessPassed", String.valueOf(livenessPassed)));
+        Boolean overallStatus = booleanValue(payload.path("status"));
+        Boolean amlStatus = booleanValue(payload.path("aml").path("status"));
+        Boolean identityPassed = identityChecksPassed(payload.path("data"));
+        Boolean livenessPassed = booleanValue(payload.path("data").path("selfie").path("status"));
+        String idType = payload.path("id_type").asText(null);
+
+        // Provider evidence may arrive again after the session entered NEEDS_REVIEW.
+        // Refresh the safe summary on every valid webhook, but never let a replay
+        // change a terminal status or overwrite an administrator's decision.
+        session.updateProviderSummary(providerStatus, idType, overallStatus,
+                amlStatus, identityPassed, livenessPassed);
+
+        if (!isTerminal(session.getStatus()) && !session.getStatus().equals(nextStatus)) {
+            session.updateStatus(nextStatus);
+            String notificationBody = "Your Dojah verification status is now "
+                    + nextStatus.replace("_", " ").toLowerCase() + ".";
+            if (List.of("APPROVED", "NEEDS_REVIEW", "FAILED", "ABANDONED").contains(nextStatus)) {
+                notifications.createTransactional(session.getUserId(), "KYC",
+                        "Identity verification update", notificationBody);
+            } else {
+                notifications.create(session.getUserId(), "KYC",
+                        "Identity verification update", notificationBody);
             }
+            auditEvents.record(session.getUserId(), "KYC", session.getId(), "KYC_STATUS_UPDATED",
+                    java.util.Map.of("provider", "DOJAH", "status", nextStatus,
+                            "providerStatus", providerStatus,
+                            "idType", String.valueOf(idType),
+                            "overallStatus", String.valueOf(overallStatus),
+                            "amlStatus", String.valueOf(amlStatus),
+                            "identityChecksPassed", String.valueOf(identityPassed),
+                            "livenessPassed", String.valueOf(livenessPassed)));
         }
     }
 
@@ -118,7 +122,7 @@ public class DojahKycService {
     }
 
     private Boolean identityChecksPassed(JsonNode data) {
-        if (data == null || !data.isObject() || data.isEmpty()) return false;
+        if (data == null || !data.isObject() || data.isEmpty()) return null;
         boolean foundIdentityCheck = false;
         var fields = data.fields();
         while (fields.hasNext()) {
