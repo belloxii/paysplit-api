@@ -5,6 +5,8 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.time.Instant;
@@ -13,6 +15,11 @@ public interface PaymentIntentRepository extends JpaRepository<PaymentIntentEnti
     Optional<PaymentIntentEntity> findByUserIdAndIdempotencyKey(UUID userId, String idempotencyKey);
     Optional<PaymentIntentEntity> findByTxRefAndUserId(String txRef, UUID userId);
     Optional<PaymentIntentEntity> findByTxRef(String txRef);
+
+    /** Serializes webhook and browser-return verification for the same payment intent. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from PaymentIntentEntity p where p.id = :id")
+    Optional<PaymentIntentEntity> findByIdForUpdate(@Param("id") UUID id);
     long countByStatus(String status);
     Page<PaymentIntentEntity> findAllByOrderByCreatedAtDesc(Pageable pageable);
     Page<PaymentIntentEntity> findAllByStatusIgnoreCaseOrderByCreatedAtDesc(String status, Pageable pageable);
