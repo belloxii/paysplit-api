@@ -1,5 +1,7 @@
 package com.paysplit.api.admin;
 
+import com.paysplit.api.payments.PaymentIntentResponse;
+
 import java.util.UUID;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
