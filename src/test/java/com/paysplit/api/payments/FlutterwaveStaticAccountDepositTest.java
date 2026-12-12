@@ -54,7 +54,7 @@ class FlutterwaveStaticAccountDepositTest {
 
         FlutterwavePaymentService service = new FlutterwavePaymentService(
                 users, intents, accounts, deposits, builder,
-                "https://api.flutterwave.com/v3", "FLWSECK_TEST-secret", "https://example.test/return");
+                "https://api.flutterwave.com/v3", "FLWSECK_TEST-secret", "https://example.test/return", "https://frontend.example.test");
 
         service.verifyWebhook(account.getTxRef(), 77);
 
