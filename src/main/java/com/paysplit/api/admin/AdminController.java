@@ -87,6 +87,11 @@ public class AdminController {
         return admin.adminSalaryPayIns(principal.getUsername(), page, size);
     }
 
+    @GetMapping("/access")
+    public AdminService.AdminAccess access(@AuthenticationPrincipal UserDetails principal) {
+        return admin.verifyAccess(principal.getUsername());
+    }
+
     @GetMapping("/overview")
     public AdminService.Overview overview(@AuthenticationPrincipal UserDetails principal) {
         return admin.overview(principal.getUsername());
