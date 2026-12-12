@@ -3,7 +3,7 @@ package com.paysplit.api.salary;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.lenient;\nimport static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -44,7 +44,7 @@ class SalaryCycleServiceTest {
     void setUp() {
         user = new AppUser(EMAIL, "hash", "Salary User");
         service = new SalaryCycleService(users, schedules, cycles, wallets);
-        when(users.findByEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(user));
+        lenient().when(users.findByEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(user));
     }
 
     @Test
