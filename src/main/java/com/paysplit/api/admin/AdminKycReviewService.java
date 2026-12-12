@@ -85,7 +85,7 @@ public class AdminKycReviewService {
         String body = normalizedDecision.equals("APPROVE")
                 ? "Your identity verification has been approved after manual compliance review. " + normalizedReason
                 : "Your identity verification was not approved after manual compliance review. " + normalizedReason;
-        notifications.create(session.getUserId(), "KYC", title, body);
+        notifications.createTransactional(session.getUserId(), "KYC", title, body);
 
         return new ReviewDecision(session.getId(), session.getUserId(), nextStatus,
                 admin.getId(), session.getReviewedAt(), session.getReviewReason());
