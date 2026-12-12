@@ -45,7 +45,8 @@ curl http://localhost:8080/api/v1/health
 | `PORT` / `SERVER_PORT` | HTTP port |
 | `CORS_ALLOWED_ORIGINS` | Exact frontend origin |
 | `JWT_SECRET` | Unique base64-encoded signing key |
-| `JWT_EXPIRATION_MS` | Access-token lifetime |
+| `JWT_EXPIRATION_MS` | Default access-token lifetime |
+| `JWT_REMEMBER_ME_EXPIRATION_MS` | Remembered sign-in token lifetime; defaults to 30 days |
 | `FLW_BASE_URL` | Flutterwave v3 API base URL |
 | `FLW_SECRET_KEY` | Server-side Flutterwave secret key |
 | `FLW_WEBHOOK_SECRET_HASH` | Flutterwave `verif-hash` shared secret |
@@ -66,13 +67,14 @@ See [Provider integrations](docs/PROVIDER-INTEGRATIONS.md) for dashboard setup, 
 
 ## API
 
-See [API documentation](docs/API.md) for the generated OpenAPI/Swagger UI, health endpoints, rate limits and personal-data export. routes
+See [API documentation](docs/API.md) for the generated OpenAPI/Swagger UI, health endpoints, rate limits and personal-data export.
 
 All private routes require a bearer token returned by registration or login. All user-owned resources are scoped to the authenticated user.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/api/v1/health` | Health check |
+| GET | `/api/v1/profile/export` | Download the authenticated user's personal data export |
 | POST | `/api/v1/auth/register` | Register and issue access token |
 | POST | `/api/v1/auth/login` | Authenticate and issue access token |
 | GET/POST/PUT/DELETE | `/api/v1/rules` and `/api/v1/rules/{id}` | Manage allocation rules |
@@ -87,6 +89,10 @@ All private routes require a bearer token returned by registration or login. All
 | POST | `/api/v1/virtual-accounts/permanent` | Provision one reusable static NGN salary collection account after approved KYC and explicit BVN/NIN consent |
 | GET | `/api/v1/virtual-accounts` | List the user's collection accounts |
 | POST | `/api/v1/kyc/sessions` | Start or resume Dojah EasyOnboard |
+| GET | `/api/v1/admin/kyc/reviews` | List KYC sessions awaiting administrator review |
+| POST | `/api/v1/admin/kyc/reviews/{sessionId}/decision` | Record an audited manual KYC decision |
+| POST | `/api/v1/admin/salary-payins` | Create an administrator-initiated Flutterwave test checkout for an eligible user |
+| GET | `/api/v1/admin/salary-payins` | Inspect administrator salary test runs and split results |
 | GET | `/api/v1/kyc/sessions/current` | Get the latest KYC decision |
 | GET | `/api/v1/beneficiaries/banks` | Retrieve Nigerian bank directory |
 | POST | `/api/v1/beneficiaries/resolve` | Resolve bank account name |
