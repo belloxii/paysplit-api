@@ -47,7 +47,7 @@ public class AdminKycReviewService {
             if (user == null) return null;
             return new ReviewItem(session.getId(), user.getId(), user.getFullName(), user.getEmail(),
                     session.getReferenceId(), session.getStatus(), session.getCreatedAt(),
-                    session.getCompletedAt(), session.getProviderStatus(), session.getProviderOverallStatus(),
+                    session.getCompletedAt(), session.getProviderStatus(), session.getIdType(), session.getProviderOverallStatus(),
                     session.getAmlStatus(), session.getIdentityChecksPassed(), session.getLivenessPassed());
         }).filter(item -> item != null).toList();
         return new ReviewPage(items, result.getNumber(), result.getSize(),
@@ -102,7 +102,7 @@ public class AdminKycReviewService {
 
     public record ReviewItem(UUID sessionId, UUID userId, String fullName, String email,
             String referenceId, String status, Instant createdAt, Instant completedAt,
-            String providerStatus, Boolean providerOverallStatus, Boolean amlStatus,
+            String providerStatus, String idType, Boolean providerOverallStatus, Boolean amlStatus,
             Boolean identityChecksPassed, Boolean livenessPassed) {}
     public record ReviewPage(List<ReviewItem> content, int page, int size,
             long totalElements, int totalPages) {}
