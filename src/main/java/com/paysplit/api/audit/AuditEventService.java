@@ -1,6 +1,7 @@
 package com.paysplit.api.audit;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -11,6 +12,11 @@ public class AuditEventService {
 
     public AuditEventService(AuditEventRepository events) {
         this.events = events;
+    }
+
+    public Map<String, Object> latestDetails(String aggregateType, UUID aggregateId) {
+        return events.findFirstByAggregateTypeAndAggregateIdOrderByOccurredAtDesc(aggregateType, aggregateId)
+                .map(AuditEventEntity::getDetails).orElse(Map.of());
     }
 
     public void record(
