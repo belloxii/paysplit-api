@@ -56,7 +56,7 @@ public class SecurityConfig {
                         .requestMatchers("/error", "/api/v1/health", "/api/v1/auth/**",
                                 "/api/v1/webhooks/flutterwave", "/api/v1/webhooks/dojah/kyc",
                                 "/actuator/health", "/actuator/health/**",
-                                "/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                                "/api-docs", "/api-docs/**", "/api-docs.yaml", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .addFilterBefore(rateLimitFilter, JwtAuthenticationFilter.class)
