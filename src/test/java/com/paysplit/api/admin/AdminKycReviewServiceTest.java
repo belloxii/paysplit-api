@@ -1,0 +1,96 @@
+package com.paysplit.api.admin;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.paysplit.api.audit.AuditEventService;
+import com.paysplit.api.kyc.KycSessionEntity;
+import com.paysplit.api.kyc.KycSessionRepository;
+import com.paysplit.api.notifications.NotificationService;
+import com.paysplit.api.user.AppUser;
+import com.paysplit.api.user.AppUserRepository;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
+
+class AdminKycReviewServiceTest {
+    private AppUserRepository users;
+    private KycSessionRepository sessions;
+    private AuditEventService audit;
+    private NotificationService notifications;
+    private AdminKycReviewService service;
+    private AppUser admin;
+    private UUID adminId;
+    private UUID userId;
+    private UUID sessionId;
+    private KycSessionEntity session;
+
+    @BeforeEach
+    void setUp() {
+        users = mock(AppUserRepository.class);
+        sessions = mock(KycSessionRepository.class);
+        audit = mock(AuditEventService.class);
+        notifications = mock(NotificationService.class);
+        service = new AdminKycReviewService(users, sessions, audit, notifications);
+        admin = mock(AppUser.class);
+        adminId = UUID.randomUUID();
+        userId = UUID.randomUUID();
+        sessionId = UUID.randomUUID();
+        when(admin.getId()).thenReturn(adminId);
+        when(admin.getRole()).thenReturn("ADMIN");
+        when(users.findByEmailIgnoreCase("admin@paysplit.test")).thenReturn(Optional.of(admin));
+        session = new KycSessionEntity(userId, "PSKYC-review-test");
+        session.updateStatus("NEEDS_REVIEW");
+        when(sessions.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
+    }
+
+    @Test
+    void approvesPendingReviewAndNotifiesUser() {
+        var result = service.decide("admin@paysplit.test", sessionId, "APPROVE", "AML alert manually cleared.");
+
+        assertEquals("APPROVED", result.status());
+        assertEquals(adminId, result.reviewedBy());
+        assertEquals("AML alert manually cleared.", result.reason());
+        verify(audit).record(eq(adminId), eq("KYC_SESSION"), eq(sessionId),
+                eq("ADMIN_KYC_REVIEW_DECIDED"), any(Map.class));
+        verify(notifications).create(eq(userId), eq("KYC"),
+                eq("Identity verification approved"), any(String.class));
+    }
+
+    @Test
+    void rejectsSecondDecisionForTheSameSession() {
+        service.decide("admin@paysplit.test", sessionId, "REJECT", "Compliance concern remains.");
+
+        assertThrows(ResponseStatusException.class,
+                () -> service.decide("admin@paysplit.test", sessionId, "APPROVE", "Second decision."));
+        verify(notifications).create(eq(userId), eq("KYC"),
+                eq("Identity verification not approved"), any(String.class));
+    }
+
+    @Test
+    void rejectsNonAdminEvenIfServiceIsCalledDirectly() {
+        AppUser ordinaryUser = mock(AppUser.class);
+        when(ordinaryUser.getRole()).thenReturn("USER");
+        when(users.findByEmailIgnoreCase("user@paysplit.test")).thenReturn(Optional.of(ordinaryUser));
+
+        assertThrows(ResponseStatusException.class,
+                () -> service.pendingReviews("user@paysplit.test", 0, 20));
+        verify(sessions, never()).findAllByStatusOrderByCreatedAtAsc(any(String.class), any());
+    }
+
+    @Test
+    void requiresAReason() {
+        assertThrows(ResponseStatusException.class,
+                () -> service.decide("admin@paysplit.test", sessionId, "APPROVE", "  "));
+        verify(notifications, never()).create(any(UUID.class), any(String.class), any(String.class), any(String.class));
+    }
+}
