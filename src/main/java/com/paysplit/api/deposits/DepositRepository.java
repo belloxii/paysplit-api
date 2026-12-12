@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import java.util.Optional;
 import java.util.UUID;
+import com.paysplit.api.user.AppUser;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -50,6 +51,25 @@ public interface DepositRepository extends JpaRepository<DepositEntity, UUID> {
     Page<DepositEntity> searchUserDeposits(@Param("userId") UUID userId,
             @Param("status") String status, @Param("query") String query,
             @Param("from") Instant from, @Param("to") Instant to, Pageable pageable);
+
+
+    @Query("""
+            select d from DepositEntity d, AppUser u
+            where d.userId = u.id
+              and d.source = 'FLUTTERWAVE'
+              and (:status is null or :status = '' or lower(d.status) = lower(:status))
+              and (:query is null or :query = ''
+                   or lower(coalesce(d.externalReference, '')) like lower(concat('%', :query, '%'))
+                   or lower(u.fullName) like lower(concat('%', :query, '%'))
+                   or lower(u.email) like lower(concat('%', :query, '%')))
+              and (:from is null or d.receivedAt >= :from)
+              and (:to is null or d.receivedAt < :to)
+            order by d.receivedAt desc
+            """)
+    Page<DepositEntity> searchAdminSalaryDeposits(@Param("status") String status,
+            @Param("query") String query, @Param("from") Instant from,
+            @Param("to") Instant to, Pageable pageable);
+
 
     Page<DepositEntity> findAllByUserIdAndReceivedAtGreaterThanEqualAndReceivedAtLessThanOrderByReceivedAtDesc(
             UUID userId, Instant from, Instant to, Pageable pageable);
