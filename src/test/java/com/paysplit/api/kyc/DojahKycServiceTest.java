@@ -206,4 +206,27 @@ class DojahKycServiceTest {
                 "Identity verification update", "Your Dojah verification status is now approved.");
     }
 
+
+    @Test
+    void duplicatePendingWebhookDoesNotCreateDuplicateNotifications() throws Exception {
+        KycSessionRepository sessions = mock(KycSessionRepository.class);
+        NotificationService notifications = mock(NotificationService.class);
+        UUID userId = UUID.randomUUID();
+        KycSessionEntity session = new KycSessionEntity(userId, "PSKYC-duplicate-pending");
+        when(sessions.findByReferenceIdForUpdate("PSKYC-duplicate-pending")).thenReturn(Optional.of(session));
+        DojahKycService service = new DojahKycService(mock(AppUserRepository.class), sessions,
+                mock(AuditEventService.class), notifications, mock(BeneficiaryDataCrypto.class),
+                "widget", "app", "key");
+        var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree("""
+                {"reference_id":"PSKYC-duplicate-pending","verification_status":"pending"}
+                """);
+
+        service.processWebhook(payload);
+        service.processWebhook(payload);
+
+        assertEquals("PENDING", session.getStatus());
+        verify(notifications, times(1)).create(userId, "KYC",
+                "Identity verification update", "Your Dojah verification status is now pending.");
+    }
+
 }
