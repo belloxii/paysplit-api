@@ -20,7 +20,7 @@ Harden the Dojah verification lifecycle and ensure that identity verification is
 
 The backend must continue to enforce KYC regardless of frontend visibility:
 
-- Bank transfers and beneficiary payout execution.
+- Bank transfers and beneficiary payout execution; regression tests prove a user awaiting KYC review cannot reserve funds or create a payout.
 - Manual wallet allocation / Run Now.
 - Allocation rules cannot be enabled until the latest KYC session is APPROVED; new rules requested as enabled are saved disabled before approval.
 - Permanent salary collection account provisioning.
@@ -39,6 +39,7 @@ Regression tests cover:
 - Late provider callbacks not overwriting an administrator's decision.
 - Approved sessions not being restarted to replace captured identity.
 - Manual allocation being blocked without approved KYC.
+- Bank transfers being blocked before beneficiary lookup or wallet reservation when KYC is not approved.
 - New allocation rules remaining disabled until KYC approval.
 - Existing manual-review authorization, reason, and duplicate-decision controls.
 
