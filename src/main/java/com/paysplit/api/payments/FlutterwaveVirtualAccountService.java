@@ -184,6 +184,17 @@ public class FlutterwaveVirtualAccountService {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                         "Flutterwave did not confirm permanent collection account creation.");
             }
+
+            // Flutterwave test mode may return shared mock account details. Those are useful
+            // for exercising per-user provisioning and tx_ref reconciliation, but they must
+            // never be accepted in live mode for two different customers.
+            if (!isFlutterwaveTestMode()
+                    && accounts.existsByBankNameIgnoreCaseAndAccountNumberAndUserIdNot(
+                            bankName, accountNumber, user.getId())) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                        "Flutterwave returned a collection account number already assigned to another customer. No account was saved. Please retry later or contact support.");
+            }
+
             VirtualAccountEntity entity = accounts.save(new VirtualAccountEntity(
                     user.getId(), txRef, key, fingerprint, accountNumber, bankName,
                     data.path("flw_ref").asText(null), data.path("note").asText("Permanent PaySplit collection account")));
@@ -233,6 +244,10 @@ public class FlutterwaveVirtualAccountService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid Idempotency-Key is required.");
         }
         return idempotencyKey.trim();
+    }
+
+    private boolean isFlutterwaveTestMode() {
+        return secretKey != null && secretKey.startsWith("FLWSECK_TEST-");
     }
 
     private void requireConfigured() {
