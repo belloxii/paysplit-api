@@ -20,6 +20,7 @@ public class VirtualAccountEntity {
     @Column(nullable = false, length = 3) private String currency;
     @Column(name = "account_type", nullable = false, length = 20) private String accountType;
     @Column(name = "account_number", nullable = false, length = 20) private String accountNumber;
+    @Column(name = "static_account_fingerprint", unique = true, length = 180) private String staticAccountFingerprint;
     @Column(name = "bank_name", nullable = false, length = 120) private String bankName;
     @Column(name = "provider_reference", length = 100) private String providerReference;
     @Column(name = "expiry_date", length = 80) private String expiryDate;
@@ -49,6 +50,7 @@ public class VirtualAccountEntity {
         this.idempotencyKey = idempotencyKey; this.payloadFingerprint = fingerprint;
         this.amountMinor = 0L; this.currency = "NGN"; this.accountType = "STATIC";
         this.accountNumber = accountNumber; this.bankName = bankName;
+        this.staticAccountFingerprint = bankName.trim().toLowerCase(java.util.Locale.ROOT) + ":" + accountNumber.trim();
         this.providerReference = providerReference; this.expiryDate = null;
         this.note = note; this.status = "ACTIVE";
         this.createdAt = Instant.now(); this.updatedAt = this.createdAt;
