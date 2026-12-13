@@ -21,6 +21,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 
 class AdminKycReviewServiceTest {
     private AppUserRepository users;
@@ -94,4 +96,21 @@ class AdminKycReviewServiceTest {
                 () -> service.decide("admin@paysplit.test", sessionId, "APPROVE", "  "));
         verify(notifications, never()).createTransactional(any(UUID.class), any(String.class), any(String.class), any(String.class));
     }
+
+    @Test
+    void reviewQueueExposesOnlyBooleanIdentityMatchEvidence() {
+        AppUser target = mock(AppUser.class);
+        when(target.getId()).thenReturn(userId);
+        when(target.getFullName()).thenReturn("KYC User");
+        when(target.getEmail()).thenReturn("kyc-user@paysplit.test");
+        session.recordIdentityWebhookMatch(false);
+        when(sessions.findAllByStatusOrderByCreatedAtAsc(eq("NEEDS_REVIEW"), any()))
+                .thenReturn(new PageImpl<>(java.util.List.of(session), PageRequest.of(0, 20), 1));
+        when(users.findById(userId)).thenReturn(Optional.of(target));
+
+        var page = service.pendingReviews("admin@paysplit.test", 0, 20);
+
+        assertEquals(Boolean.FALSE, page.content().get(0).identityMatchesDojah());
+    }
+
 }
