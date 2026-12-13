@@ -33,6 +33,8 @@ public class DojahKycService {
     private final String widgetId;
     private final String appId;
     private final String publicKey;
+    @Value("${app.dojah.nin-widget-id:}") private String ninWidgetId = "";
+    @Value("${app.dojah.bvn-widget-id:}") private String bvnWidgetId = "";
 
     public DojahKycService(AppUserRepository users, KycSessionRepository sessions,
             AuditEventService auditEvents,
@@ -47,7 +49,6 @@ public class DojahKycService {
 
     @Transactional
     public KycSessionResponse startOrResume(String email, String identityType, String identityNumber, boolean consent) {
-        requireConfigured();
         String normalizedType = identityType == null ? "" : identityType.trim().toUpperCase(java.util.Locale.ROOT);
         if (!Set.of("NIN", "BVN").contains(normalizedType)
                 || identityNumber == null || !identityNumber.matches("[0-9]{11}")) {
@@ -80,8 +81,23 @@ public class DojahKycService {
                             java.util.Map.of("provider", "DOJAH", "referenceId", reference));
                     return created;
                 });
-        session.captureIdentity(dataCrypto.encrypt(identityNumber), identityType, consent);
-        return KycSessionResponse.from(session, widgetId, appId, publicKey);
+        requireConfigured(identityType);
+        if (session.isIdentityCaptured()) {
+            if (!identityType.equalsIgnoreCase(session.getCapturedIdentityType())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "This verification session already captured a different identity type. Complete or reject the existing session before starting another verification.");
+            }
+            String existingEncrypted = session.getEncryptedIdentityNumber();
+            if (existingEncrypted == null || existingEncrypted.isBlank()
+                    || !MessageDigest.isEqual(dataCrypto.decrypt(existingEncrypted).getBytes(StandardCharsets.UTF_8),
+                            identityNumber.getBytes(StandardCharsets.UTF_8))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "This verification session already contains a different identity number. The captured identity cannot be replaced.");
+            }
+        } else {
+            session.captureIdentity(dataCrypto.encrypt(identityNumber), identityType, consent);
+        }
+        return KycSessionResponse.from(session, widgetIdFor(identityType), appId, publicKey);
     }
 
     @Transactional(readOnly = true)
@@ -89,7 +105,9 @@ public class DojahKycService {
         AppUser user = requireUser(email);
         KycSessionEntity session = sessions.findFirstByUserIdOrderByCreatedAtDesc(user.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No KYC session found."));
-        return KycSessionResponse.from(session, widgetId, appId, publicKey);
+        String identityType = session.isIdentityCaptured() ? session.getCapturedIdentityType() : "BVN";
+        requireConfigured(identityType);
+        return KycSessionResponse.from(session, widgetIdFor(identityType), appId, publicKey);
     }
 
     @Transactional
@@ -286,9 +304,17 @@ public class DojahKycService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
     }
 
-    private void requireConfigured() {
+    private String widgetIdFor(String identityType) {
+        if ("NIN".equalsIgnoreCase(identityType)) return ninWidgetId;
+        if ("BVN".equalsIgnoreCase(identityType)) return bvnWidgetId.isBlank() ? widgetId : bvnWidgetId;
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported identity type for Dojah.");
+    }
+
+    private void requireConfigured(String identityType) {
         List<String> missing = new ArrayList<>();
-        if (widgetId.isBlank()) missing.add("DOJAH_WIDGET_ID");
+        if (widgetIdFor(identityType).isBlank()) {
+            missing.add("NIN".equalsIgnoreCase(identityType) ? "DOJAH_NIN_WIDGET_ID" : "DOJAH_BVN_WIDGET_ID");
+        }
         if (appId.isBlank()) missing.add("DOJAH_APP_ID");
         if (publicKey.isBlank()) missing.add("DOJAH_PUBLIC_KEY");
 
