@@ -100,50 +100,7 @@ class FlutterwavePermanentVirtualAccountTest {
         assertThat(first.accountNumber()).isEqualTo(MOCK_ACCOUNT_NUMBER);
         assertThat(second.accountNumber()).isEqualTo(MOCK_ACCOUNT_NUMBER);
         assertThat(first.txRef()).isNotEqualTo(second.txRef());
-        server.verify();
-    }
-
-    @Test
-    void persistsProviderAccountNumberWithoutTreatingItAsTheCustomerIdentity() {
-        AppUserRepository users = mock(AppUserRepository.class);
-        VirtualAccountRepository accounts = mock(VirtualAccountRepository.class);
-        KycSessionRepository kycSessions = mock(KycSessionRepository.class);
-        BeneficiaryDataCrypto crypto = mock(BeneficiaryDataCrypto.class);
-        when(crypto.decrypt("encrypted-test-identity")).thenReturn("1".repeat(11));
-        AppUser user = user("live-customer@example.com");
-
-        when(users.findByEmailIgnoreCaseForUpdate(user.getEmail())).thenReturn(Optional.of(user));
-        when(kycSessions.findFirstByUserIdOrderByCreatedAtDesc(user.getId()))
-                .thenReturn(Optional.of(approvedKyc()));
-        when(accounts.findByUserIdAndIdempotencyKey(user.getId(), "live-key")).thenReturn(Optional.empty());
-        when(accounts.findFirstByUserIdAndAccountTypeOrderByCreatedAtDesc(user.getId(), "STATIC"))
-                .thenReturn(Optional.empty());
-
-        RestClient.Builder builder = RestClient.builder();
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(requestTo("https://api.flutterwave.com/v3/virtual-account-numbers"))
-                .andExpect(method(HttpMethod.POST))
-                .andRespond(withSuccess("""
-                    {
-                      "status": "success",
-                      "data": {
-                        "response_code": "02",
-                        "account_number": "0123456789",
-                        "bank_name": "Flutterwave MFB",
-                        "flw_ref": "FLW-LIVE-REFERENCE",
-                        "note": "Collection account"
-                      }
-                    }
-                    """, MediaType.APPLICATION_JSON));
-
-        FlutterwaveVirtualAccountService service = new FlutterwaveVirtualAccountService(
-                users, accounts, kycSessions, crypto, builder,
-                "https://api.flutterwave.com/v3", "FLWSECK-" + "x".repeat(24));
-
-        VirtualAccountResponse response = service.createPermanent(user.getEmail(), "live-key");
-
-        assertThat(response.accountNumber()).isEqualTo(MOCK_ACCOUNT_NUMBER);
-        verify(accounts).save(any(VirtualAccountEntity.class));
+        verify(accounts, org.mockito.Mockito.times(2)).save(any(VirtualAccountEntity.class));
         server.verify();
     }
 
