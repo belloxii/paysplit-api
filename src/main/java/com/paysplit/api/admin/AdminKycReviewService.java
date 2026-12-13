@@ -76,7 +76,13 @@ public class AdminKycReviewService {
         }
         if (normalizedDecision.equals("APPROVE") && Boolean.FALSE.equals(session.getIdentityMatchesDojah())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "The captured NIN/BVN does not match Dojah identity evidence. This session cannot be approved; reject it and ask the user to restart verification with the correct identity.");
+                    "The captured NIN/BVN does not match Dojah government identity evidence. This session cannot be approved; reject it and ask the user to restart verification with the correct identity.");
+        }
+        // AML failure is a separate compliance outcome, not an identity mismatch.
+        // Manual review must not override an explicit failed AML result.
+        if (normalizedDecision.equals("APPROVE") && Boolean.FALSE.equals(session.getAmlStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Dojah AML screening did not pass. This session cannot be approved; reject it or resolve the AML issue through the approved compliance process.");
         }
 
         String nextStatus = normalizedDecision.equals("APPROVE") ? "APPROVED" : "REJECTED";
