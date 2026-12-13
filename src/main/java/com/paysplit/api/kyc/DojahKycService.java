@@ -81,7 +81,6 @@ public class DojahKycService {
                             java.util.Map.of("provider", "DOJAH", "referenceId", reference));
                     return created;
                 });
-        requireConfigured(identityType);
         if (session.isIdentityCaptured()) {
             if (!identityType.equalsIgnoreCase(session.getCapturedIdentityType())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -97,6 +96,7 @@ public class DojahKycService {
         } else {
             session.captureIdentity(dataCrypto.encrypt(identityNumber), identityType, consent);
         }
+        requireConfigured(identityType);
         return KycSessionResponse.from(session, widgetIdFor(identityType), appId, publicKey);
     }
 
