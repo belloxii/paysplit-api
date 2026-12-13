@@ -33,8 +33,6 @@ public class DojahKycService {
     private final String widgetId;
     private final String appId;
     private final String publicKey;
-    @Value("${app.dojah.nin-widget-id:}") private String ninWidgetId = "";
-    @Value("${app.dojah.bvn-widget-id:}") private String bvnWidgetId = "";
 
     public DojahKycService(AppUserRepository users, KycSessionRepository sessions,
             AuditEventService auditEvents,
@@ -60,6 +58,7 @@ public class DojahKycService {
                     "Consent is required before processing your identity information.");
         }
         identityType = normalizedType;
+        requireConfigured();
         AppUser user = requireUser(email);
         KycSessionEntity newest = sessions.findFirstByUserIdOrderByCreatedAtDesc(user.getId()).orElse(null);
         if (newest != null && "NEEDS_REVIEW".equals(newest.getStatus())) {
@@ -96,8 +95,7 @@ public class DojahKycService {
         } else {
             session.captureIdentity(dataCrypto.encrypt(identityNumber), identityType, consent);
         }
-        requireConfigured(identityType);
-        return KycSessionResponse.from(session, widgetIdFor(identityType), appId, publicKey);
+        return KycSessionResponse.from(session, widgetId, appId, publicKey);
     }
 
     @Transactional(readOnly = true)
@@ -105,11 +103,10 @@ public class DojahKycService {
         AppUser user = requireUser(email);
         KycSessionEntity session = sessions.findFirstByUserIdOrderByCreatedAtDesc(user.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No KYC session found."));
-        String identityType = session.isIdentityCaptured() ? session.getCapturedIdentityType() : "BVN";
         String sessionWidgetId = "";
         if ("IN_PROGRESS".equals(session.getStatus()) || "PENDING".equals(session.getStatus())) {
-            requireConfigured(identityType);
-            sessionWidgetId = widgetIdFor(identityType);
+            requireConfigured();
+            sessionWidgetId = widgetId;
         }
         return KycSessionResponse.from(session, sessionWidgetId, appId, publicKey);
     }
@@ -308,17 +305,9 @@ public class DojahKycService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
     }
 
-    private String widgetIdFor(String identityType) {
-        if ("NIN".equalsIgnoreCase(identityType)) return ninWidgetId;
-        if ("BVN".equalsIgnoreCase(identityType)) return bvnWidgetId.isBlank() ? widgetId : bvnWidgetId;
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported identity type for Dojah.");
-    }
-
-    private void requireConfigured(String identityType) {
+    private void requireConfigured() {
         List<String> missing = new ArrayList<>();
-        if (widgetIdFor(identityType).isBlank()) {
-            missing.add("NIN".equalsIgnoreCase(identityType) ? "DOJAH_NIN_WIDGET_ID" : "DOJAH_BVN_WIDGET_ID");
-        }
+        if (widgetId.isBlank()) missing.add("DOJAH_WIDGET_ID");
         if (appId.isBlank()) missing.add("DOJAH_APP_ID");
         if (publicKey.isBlank()) missing.add("DOJAH_PUBLIC_KEY");
 
