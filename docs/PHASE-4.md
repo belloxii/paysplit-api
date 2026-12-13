@@ -13,7 +13,7 @@ Harden the Dojah verification lifecycle and ensure that identity verification is
 - A completed widget flow is not itself proof of successful KYC. Automatic approval requires explicit successful overall status, AML screening, identity checks, liveness, and a match between the captured NIN/BVN and identity evidence returned by Dojah. Missing or mismatched identity evidence is routed to manual review.
 - KYC start requests validate the selected identity type, exact 11-digit identity value, and explicit consent at the service boundary as well as the request-validation boundary.
 - An already-approved KYC session cannot be restarted in a way that silently replaces its captured identity data.
-- Administrator decisions remain restricted to NEEDS_REVIEW sessions, require a reason, are serialized with webhook processing, and are recorded in the audit log with a user notification.
+- Administrator decisions remain restricted to NEEDS_REVIEW sessions, require a reason, are serialized with webhook processing, and are recorded in the audit log with a user notification. An explicit captured-identity mismatch cannot be manually approved; the user must be asked to restart verification with the correct identity.
 - Existing restricted-action checks were regression-tested: manual wallet allocation is denied unless the latest KYC session is APPROVED. Bank transfers and permanent salary collection account provisioning also enforce approved KYC in their service layer.
 
 ## Restricted actions
@@ -42,6 +42,7 @@ Regression tests cover:
 - Bank transfers being blocked before beneficiary lookup or wallet reservation when KYC is not approved.
 - New allocation rules remaining disabled until KYC approval.
 - Existing manual-review authorization, reason, and duplicate-decision controls.
+- Manual approval being rejected when the captured identity explicitly mismatches Dojah evidence.
 
 No database migration is required for these changes.
 
