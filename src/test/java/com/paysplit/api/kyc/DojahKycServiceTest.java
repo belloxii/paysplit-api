@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -16,6 +17,7 @@ import com.paysplit.api.notifications.NotificationService;
 import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -229,4 +231,90 @@ class DojahKycServiceTest {
                 "Identity verification update", "Your Dojah verification status is now pending.");
     }
 
+
+    @Test
+    void doesNotReplaceIdentityCapturedByAnActiveSession() {
+        AppUserRepository users = mock(AppUserRepository.class);
+        KycSessionRepository sessions = mock(KycSessionRepository.class);
+        BeneficiaryDataCrypto crypto = mock(BeneficiaryDataCrypto.class);
+        AppUser user = mock(AppUser.class);
+        UUID userId = UUID.randomUUID();
+        when(user.getId()).thenReturn(userId);
+        when(users.findByEmailIgnoreCase("active@paysplit.test")).thenReturn(Optional.of(user));
+        KycSessionEntity active = new KycSessionEntity(userId, "PSKYC-active-identity");
+        active.captureIdentity("encrypted-bvn", "BVN", true);
+        when(sessions.findFirstByUserIdOrderByCreatedAtDesc(userId)).thenReturn(Optional.of(active));
+        when(sessions.findFirstByUserIdAndStatusInOrderByCreatedAtDesc(eq(userId), any()))
+                .thenReturn(Optional.of(active));
+        when(crypto.decrypt("encrypted-bvn")).thenReturn("12345678901");
+        DojahKycService service = new DojahKycService(users, sessions, mock(AuditEventService.class),
+                mock(NotificationService.class), crypto, "bvn-widget", "app", "key");
+
+        var error = assertThrows(ResponseStatusException.class,
+                () -> service.startOrResume("active@paysplit.test", "NIN", "12345678901", true));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        assertEquals("BVN", active.getCapturedIdentityType());
+        verify(crypto, never()).encrypt(any());
+    }
+
+    @Test
+    void usesOneConfiguredWidgetForBothNinAndBvnSessions() {
+        AppUserRepository users = mock(AppUserRepository.class);
+        KycSessionRepository sessions = mock(KycSessionRepository.class);
+        BeneficiaryDataCrypto crypto = mock(BeneficiaryDataCrypto.class);
+        AppUser ninUser = mock(AppUser.class);
+        AppUser bvnUser = mock(AppUser.class);
+        UUID ninUserId = UUID.randomUUID();
+        UUID bvnUserId = UUID.randomUUID();
+        when(ninUser.getId()).thenReturn(ninUserId);
+        when(bvnUser.getId()).thenReturn(bvnUserId);
+        when(users.findByEmailIgnoreCase("nin@paysplit.test")).thenReturn(Optional.of(ninUser));
+        when(users.findByEmailIgnoreCase("bvn@paysplit.test")).thenReturn(Optional.of(bvnUser));
+        when(sessions.findFirstByUserIdOrderByCreatedAtDesc(ninUserId)).thenReturn(Optional.empty());
+        when(sessions.findFirstByUserIdOrderByCreatedAtDesc(bvnUserId)).thenReturn(Optional.empty());
+        when(sessions.findFirstByUserIdAndStatusInOrderByCreatedAtDesc(any(), any())).thenReturn(Optional.empty());
+        when(sessions.save(any(KycSessionEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(crypto.encrypt("12345678901")).thenReturn("encrypted-identity");
+        DojahKycService service = new DojahKycService(users, sessions, mock(AuditEventService.class),
+                mock(NotificationService.class), crypto, "shared-dojah-widget", "app", "key");
+
+        KycSessionResponse ninResponse = service.startOrResume("nin@paysplit.test", "NIN", "12345678901", true);
+        KycSessionResponse bvnResponse = service.startOrResume("bvn@paysplit.test", "BVN", "12345678901", true);
+
+        assertEquals("shared-dojah-widget", ninResponse.widgetId());
+        assertEquals("shared-dojah-widget", bvnResponse.widgetId());
+        assertEquals("NIN", ninResponse.identityType());
+        assertEquals("BVN", bvnResponse.identityType());
+    }
+
+    @Test
+    void matchesBvnAgainstNestedDojahGovernmentEvidence() throws Exception {
+        KycSessionRepository sessions = mock(KycSessionRepository.class);
+        NotificationService notifications = mock(NotificationService.class);
+        BeneficiaryDataCrypto crypto = mock(BeneficiaryDataCrypto.class);
+        KycSessionEntity session = new KycSessionEntity(UUID.randomUUID(), "PSKYC-bvn-match");
+        session.captureIdentity("encrypted-bvn", "BVN", true);
+        when(crypto.decrypt("encrypted-bvn")).thenReturn("12345678901");
+        when(sessions.findByReferenceIdForUpdate("PSKYC-bvn-match")).thenReturn(Optional.of(session));
+        DojahKycService service = new DojahKycService(mock(AppUserRepository.class), sessions,
+                mock(AuditEventService.class), notifications, crypto, "bvn-widget", "app", "key");
+        var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree("""
+                {
+                  "reference_id":"PSKYC-bvn-match",
+                  "verification_status":"completed",
+                  "status":true,
+                  "aml":{"status":true},
+                  "id_type":"BVN",
+                  "verification_type":"BVN",
+                  "data":{"bvn":{"status":true},"selfie":{"status":true}},
+                  "government_data":{"bvn":{"entity":{"bvn":"12345678901"}}}
+                }
+                """);
+
+        service.processWebhook(payload);
+
+        assertEquals("APPROVED", session.getStatus());
+        assertEquals(Boolean.TRUE, session.getIdentityMatchesDojah());
+    }
 }

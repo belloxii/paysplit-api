@@ -118,9 +118,11 @@ class AdminKycReviewServiceTest {
     void refusesManualApprovalWhenCapturedIdentityExplicitlyMismatchesDojah() {
         session.recordIdentityWebhookMatch(false);
 
-        assertThrows(ResponseStatusException.class,
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
                 () -> service.decide("admin@paysplit.test", sessionId, "APPROVE",
                         "Attempted manual approval of mismatched identity."));
+        assertEquals(409, error.getStatusCode().value());
+        assertEquals("The captured NIN/BVN does not match Dojah identity evidence. This session cannot be approved; reject it and ask the user to restart verification with the correct identity.", error.getReason());
         assertEquals("NEEDS_REVIEW", session.getStatus());
         verify(notifications, never()).createTransactional(
                 any(UUID.class), any(String.class), any(String.class), any(String.class));

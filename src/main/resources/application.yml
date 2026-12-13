@@ -77,6 +77,7 @@ app:
     webhook-secret-hash: ${FLW_WEBHOOK_SECRET_HASH:}
     redirect-url: ${FLW_REDIRECT_URL:}
   dojah:
+    # One EasyOnboard widget is configured to support both NIN and BVN.
     widget-id: ${DOJAH_WIDGET_ID:}
     app-id: ${DOJAH_APP_ID:}
     public-key: ${DOJAH_PUBLIC_KEY:}

@@ -47,7 +47,6 @@ public class DojahKycService {
 
     @Transactional
     public KycSessionResponse startOrResume(String email, String identityType, String identityNumber, boolean consent) {
-        requireConfigured();
         String normalizedType = identityType == null ? "" : identityType.trim().toUpperCase(java.util.Locale.ROOT);
         if (!Set.of("NIN", "BVN").contains(normalizedType)
                 || identityNumber == null || !identityNumber.matches("[0-9]{11}")) {
@@ -59,6 +58,7 @@ public class DojahKycService {
                     "Consent is required before processing your identity information.");
         }
         identityType = normalizedType;
+        requireConfigured();
         AppUser user = requireUser(email);
         KycSessionEntity newest = sessions.findFirstByUserIdOrderByCreatedAtDesc(user.getId()).orElse(null);
         if (newest != null && "NEEDS_REVIEW".equals(newest.getStatus())) {
@@ -80,7 +80,21 @@ public class DojahKycService {
                             java.util.Map.of("provider", "DOJAH", "referenceId", reference));
                     return created;
                 });
-        session.captureIdentity(dataCrypto.encrypt(identityNumber), identityType, consent);
+        if (session.isIdentityCaptured()) {
+            if (!identityType.equalsIgnoreCase(session.getCapturedIdentityType())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "This verification session already captured a different identity type. Complete or reject the existing session before starting another verification.");
+            }
+            String existingEncrypted = session.getEncryptedIdentityNumber();
+            if (existingEncrypted == null || existingEncrypted.isBlank()
+                    || !MessageDigest.isEqual(dataCrypto.decrypt(existingEncrypted).getBytes(StandardCharsets.UTF_8),
+                            identityNumber.getBytes(StandardCharsets.UTF_8))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "This verification session already contains a different identity number. The captured identity cannot be replaced.");
+            }
+        } else {
+            session.captureIdentity(dataCrypto.encrypt(identityNumber), identityType, consent);
+        }
         return KycSessionResponse.from(session, widgetId, appId, publicKey);
     }
 
@@ -89,7 +103,12 @@ public class DojahKycService {
         AppUser user = requireUser(email);
         KycSessionEntity session = sessions.findFirstByUserIdOrderByCreatedAtDesc(user.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No KYC session found."));
-        return KycSessionResponse.from(session, widgetId, appId, publicKey);
+        String sessionWidgetId = "";
+        if ("IN_PROGRESS".equals(session.getStatus()) || "PENDING".equals(session.getStatus())) {
+            requireConfigured();
+            sessionWidgetId = widgetId;
+        }
+        return KycSessionResponse.from(session, sessionWidgetId, appId, publicKey);
     }
 
     @Transactional
