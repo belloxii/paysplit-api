@@ -18,7 +18,6 @@ import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
 import java.util.Optional;
 import java.util.Set;
-import org.springframework.test.util.ReflectionTestUtils;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -260,27 +259,33 @@ class DojahKycServiceTest {
     }
 
     @Test
-    void selectsTheNinSpecificWidgetForANinSession() {
+    void usesOneConfiguredWidgetForBothNinAndBvnSessions() {
         AppUserRepository users = mock(AppUserRepository.class);
         KycSessionRepository sessions = mock(KycSessionRepository.class);
         BeneficiaryDataCrypto crypto = mock(BeneficiaryDataCrypto.class);
-        AppUser user = mock(AppUser.class);
-        UUID userId = UUID.randomUUID();
-        when(user.getId()).thenReturn(userId);
-        when(users.findByEmailIgnoreCase("nin@paysplit.test")).thenReturn(Optional.of(user));
-        when(sessions.findFirstByUserIdOrderByCreatedAtDesc(userId)).thenReturn(Optional.empty());
-        when(sessions.findFirstByUserIdAndStatusInOrderByCreatedAtDesc(eq(userId), any()))
-                .thenReturn(Optional.empty());
+        AppUser ninUser = mock(AppUser.class);
+        AppUser bvnUser = mock(AppUser.class);
+        UUID ninUserId = UUID.randomUUID();
+        UUID bvnUserId = UUID.randomUUID();
+        when(ninUser.getId()).thenReturn(ninUserId);
+        when(bvnUser.getId()).thenReturn(bvnUserId);
+        when(users.findByEmailIgnoreCase("nin@paysplit.test")).thenReturn(Optional.of(ninUser));
+        when(users.findByEmailIgnoreCase("bvn@paysplit.test")).thenReturn(Optional.of(bvnUser));
+        when(sessions.findFirstByUserIdOrderByCreatedAtDesc(ninUserId)).thenReturn(Optional.empty());
+        when(sessions.findFirstByUserIdOrderByCreatedAtDesc(bvnUserId)).thenReturn(Optional.empty());
+        when(sessions.findFirstByUserIdAndStatusInOrderByCreatedAtDesc(any(), any())).thenReturn(Optional.empty());
         when(sessions.save(any(KycSessionEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(crypto.encrypt("12345678901")).thenReturn("encrypted-nin");
+        when(crypto.encrypt("12345678901")).thenReturn("encrypted-identity");
         DojahKycService service = new DojahKycService(users, sessions, mock(AuditEventService.class),
-                mock(NotificationService.class), crypto, "legacy-bvn-widget", "app", "key");
-        ReflectionTestUtils.setField(service, "ninWidgetId", "nin-widget");
+                mock(NotificationService.class), crypto, "shared-dojah-widget", "app", "key");
 
-        KycSessionResponse response = service.startOrResume("nin@paysplit.test", "NIN", "12345678901", true);
+        KycSessionResponse ninResponse = service.startOrResume("nin@paysplit.test", "NIN", "12345678901", true);
+        KycSessionResponse bvnResponse = service.startOrResume("bvn@paysplit.test", "BVN", "12345678901", true);
 
-        assertEquals("nin-widget", response.widgetId());
-        assertEquals("NIN", response.identityType());
+        assertEquals("shared-dojah-widget", ninResponse.widgetId());
+        assertEquals("shared-dojah-widget", bvnResponse.widgetId());
+        assertEquals("NIN", ninResponse.identityType());
+        assertEquals("BVN", bvnResponse.identityType());
     }
 
     @Test
