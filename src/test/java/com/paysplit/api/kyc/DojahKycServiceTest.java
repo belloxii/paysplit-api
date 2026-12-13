@@ -136,4 +136,39 @@ class DojahKycServiceTest {
         verify(sessions, never()).save(any());
     }
 
+
+    @Test
+    void completedFlowWithMismatchedCapturedIdentityRequiresManualReview() throws Exception {
+        KycSessionRepository sessions = mock(KycSessionRepository.class);
+        NotificationService notifications = mock(NotificationService.class);
+        BeneficiaryDataCrypto crypto = mock(BeneficiaryDataCrypto.class);
+        KycSessionEntity session = new KycSessionEntity(UUID.randomUUID(), "PSKYC-identity-mismatch");
+        session.captureIdentity("encrypted-id", "NIN", true);
+        when(crypto.decrypt("encrypted-id")).thenReturn("12345678901");
+        when(sessions.findByReferenceIdForUpdate("PSKYC-identity-mismatch")).thenReturn(Optional.of(session));
+        DojahKycService service = new DojahKycService(mock(AppUserRepository.class), sessions,
+                mock(AuditEventService.class), notifications, crypto, "widget", "app", "key");
+        var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree("""
+                {
+                  "reference_id":"PSKYC-identity-mismatch",
+                  "verification_status":"completed",
+                  "status":true,
+                  "aml":{"status":true},
+                  "id_type":"NIN",
+                  "data":{
+                    "nin_number":"10987654321",
+                    "nin":{"status":true},
+                    "selfie":{"status":true}
+                  }
+                }
+                """);
+
+        service.processWebhook(payload);
+
+        assertEquals("NEEDS_REVIEW", session.getStatus());
+        assertEquals(Boolean.FALSE, session.getIdentityMatchesDojah());
+        verify(notifications).createTransactional(session.getUserId(), "KYC",
+                "Identity verification update", "Your Dojah verification status is now needs review.");
+    }
+
 }
