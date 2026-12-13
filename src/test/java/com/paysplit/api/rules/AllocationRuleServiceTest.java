@@ -76,7 +76,6 @@ class AllocationRuleServiceTest {
         var userId = UUID.randomUUID();
         when(users.findByEmailIgnoreCaseForUpdate("user@example.test")).thenReturn(Optional.of(user));
         when(user.getId()).thenReturn(userId);
-        when(rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(userId)).thenReturn(List.of());
         when(rules.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(kycSessions.findFirstByUserIdOrderByCreatedAtDesc(userId)).thenReturn(Optional.empty());
 
