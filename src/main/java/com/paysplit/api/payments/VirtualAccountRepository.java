@@ -11,5 +11,4 @@ public interface VirtualAccountRepository extends JpaRepository<VirtualAccountEn
     Optional<VirtualAccountEntity> findFirstByUserIdAndAccountTypeOrderByCreatedAtDesc(UUID userId, String accountType);
     List<VirtualAccountEntity> findAllByUserIdOrderByCreatedAtDesc(UUID userId);
     long countByUserId(UUID userId);
-    boolean existsByBankNameIgnoreCaseAndAccountNumberAndUserIdNot(String bankName, String accountNumber, UUID userId);
 }
