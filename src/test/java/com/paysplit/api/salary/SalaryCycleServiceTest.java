@@ -46,6 +46,8 @@ class SalaryCycleServiceTest {
         user = new AppUser(EMAIL, "hash", "Salary User");
         service = new SalaryCycleService(users, schedules, cycles, wallets);
         lenient().when(users.findByEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(user));
+        lenient().when(cycles.save(any(SalaryCycleEntity.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     @Test
@@ -119,7 +121,6 @@ class SalaryCycleServiceTest {
         AllocationRunEntity allocation = new AllocationRunEntity(deposit.getId(),
                 user.getId(), 200_000_00L, 50_000_00L, "POSTED");
         SalaryCycleEntity priorCycle = org.mockito.Mockito.mock(SalaryCycleEntity.class);
-        when(priorCycle.getId()).thenReturn(UUID.randomUUID());
         String key = "deposit:" + deposit.getId();
         when(schedules.findByUserIdForUpdate(user.getId())).thenReturn(Optional.of(schedule));
         when(cycles.findByUserIdAndIdempotencyKey(user.getId(), key))
