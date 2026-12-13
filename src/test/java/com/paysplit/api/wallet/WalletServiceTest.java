@@ -181,4 +181,34 @@ class WalletServiceTest {
         verify(ledger, times(2)).save(any(WalletLedgerEntryEntity.class));
     }
 
+
+    @Test
+    void manualAllocationIsBlockedUntilLatestKycSessionIsApproved() {
+        var users = mock(AppUserRepository.class);
+        var accounts = mock(WalletAccountRepository.class);
+        var ledger = mock(WalletLedgerEntryRepository.class);
+        var audit = mock(AuditEventService.class);
+        var rules = mock(AllocationRuleRepository.class);
+        var calculator = mock(AllocationCalculator.class);
+        var manualRuns = mock(ManualAllocationRunRepository.class);
+        var manualEntries = mock(ManualAllocationEntryRepository.class);
+        var allocationRuns = mock(com.paysplit.api.deposits.AllocationRunRepository.class);
+        var allocationEntries = mock(com.paysplit.api.deposits.AllocationEntryRepository.class);
+        var kycSessions = mock(KycSessionRepository.class);
+        var user = new com.paysplit.api.user.AppUser("kyc-required@example.test", "hash", "KYC Required");
+        when(users.findByEmailIgnoreCase(user.getEmail())).thenReturn(Optional.of(user));
+        when(kycSessions.findFirstByUserIdOrderByCreatedAtDesc(user.getId())).thenReturn(Optional.empty());
+
+        WalletService service = new WalletService(users, accounts, ledger, audit, rules, calculator,
+                manualRuns, manualEntries, allocationRuns, allocationEntries, kycSessions);
+
+        var error = assertThrows(ResponseStatusException.class,
+                () -> service.executeManualAllocation(user.getEmail(), "manual-before-kyc",
+                        new ManualAllocationRequest(5_000)));
+
+        assertEquals(org.springframework.http.HttpStatus.FORBIDDEN, error.getStatusCode());
+        verify(manualRuns, org.mockito.Mockito.never()).save(any());
+        verify(accounts, org.mockito.Mockito.never()).findByUserIdAndName(any(), any());
+    }
+
 }

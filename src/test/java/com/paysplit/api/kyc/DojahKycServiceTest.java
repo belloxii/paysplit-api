@@ -2,9 +2,11 @@ package com.paysplit.api.kyc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -40,4 +42,191 @@ class DojahKycServiceTest {
         assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
         verify(sessions, never()).save(any());
     }
+
+    @Test
+    void serializesWebhookAndRoutesFailedAmlToManualReview() throws Exception {
+        AppUserRepository users = mock(AppUserRepository.class);
+        KycSessionRepository sessions = mock(KycSessionRepository.class);
+        AuditEventService audit = mock(AuditEventService.class);
+        NotificationService notifications = mock(NotificationService.class);
+        UUID userId = UUID.randomUUID();
+        KycSessionEntity session = new KycSessionEntity(userId, "PSKYC-webhook");
+        when(sessions.findByReferenceIdForUpdate("PSKYC-webhook")).thenReturn(Optional.of(session));
+        DojahKycService service = new DojahKycService(users, sessions, audit, notifications,
+                mock(BeneficiaryDataCrypto.class), "widget", "app", "key");
+        var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree("""
+                {
+                  "reference_id":"PSKYC-webhook",
+                  "verification_status":"completed",
+                  "status":true,
+                  "aml":{"status":false},
+                  "data":{"nin":{"status":true},"selfie":{"status":true}},
+                  "id_type":"NIN"
+                }
+                """);
+
+        service.processWebhook(payload);
+
+        assertEquals("NEEDS_REVIEW", session.getStatus());
+        assertFalse(session.getAmlStatus());
+        verify(sessions, times(1)).findByReferenceIdForUpdate("PSKYC-webhook");
+        verify(notifications).createTransactional(userId, "KYC",
+                "Identity verification update", "Your Dojah verification status is now needs review.");
+    }
+
+    @Test
+    void delayedOngoingWebhookCannotMovePendingSessionBackwards() throws Exception {
+        KycSessionRepository sessions = mock(KycSessionRepository.class);
+        NotificationService notifications = mock(NotificationService.class);
+        KycSessionEntity session = new KycSessionEntity(UUID.randomUUID(), "PSKYC-pending");
+        session.updateStatus("PENDING");
+        when(sessions.findByReferenceIdForUpdate("PSKYC-pending")).thenReturn(Optional.of(session));
+        DojahKycService service = new DojahKycService(mock(AppUserRepository.class), sessions,
+                mock(AuditEventService.class), notifications, mock(BeneficiaryDataCrypto.class),
+                "widget", "app", "key");
+        var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree("""
+                {"reference_id":"PSKYC-pending","verification_status":"ongoing"}
+                """);
+
+        service.processWebhook(payload);
+
+        assertEquals("PENDING", session.getStatus());
+        verify(notifications, never()).create(any(), any(), any(), any());
+    }
+
+    @Test
+    void lateProviderWebhookCannotOverwriteManualDecision() throws Exception {
+        KycSessionRepository sessions = mock(KycSessionRepository.class);
+        NotificationService notifications = mock(NotificationService.class);
+        KycSessionEntity session = new KycSessionEntity(UUID.randomUUID(), "PSKYC-reviewed");
+        session.updateStatus("NEEDS_REVIEW");
+        session.recordAdminReview(UUID.randomUUID(), "APPROVED", "Reviewed evidence.");
+        when(sessions.findByReferenceIdForUpdate("PSKYC-reviewed")).thenReturn(Optional.of(session));
+        DojahKycService service = new DojahKycService(mock(AppUserRepository.class), sessions,
+                mock(AuditEventService.class), notifications, mock(BeneficiaryDataCrypto.class),
+                "widget", "app", "key");
+        var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree("""
+                {"reference_id":"PSKYC-reviewed","verification_status":"failed"}
+                """);
+
+        service.processWebhook(payload);
+
+        assertEquals("APPROVED", session.getStatus());
+        verify(notifications, never()).create(any(), any(), any(), any());
+    }
+
+    @Test
+    void doesNotRestartAlreadyApprovedKycOrOverwriteCapturedIdentity() {
+        AppUserRepository users = mock(AppUserRepository.class);
+        KycSessionRepository sessions = mock(KycSessionRepository.class);
+        AppUser user = mock(AppUser.class);
+        UUID userId = UUID.randomUUID();
+        when(user.getId()).thenReturn(userId);
+        when(users.findByEmailIgnoreCase("approved@paysplit.test")).thenReturn(Optional.of(user));
+        KycSessionEntity approved = new KycSessionEntity(userId, "PSKYC-approved");
+        approved.updateStatus("APPROVED");
+        when(sessions.findFirstByUserIdOrderByCreatedAtDesc(userId)).thenReturn(Optional.of(approved));
+        DojahKycService service = new DojahKycService(users, sessions, mock(AuditEventService.class),
+                mock(NotificationService.class), mock(BeneficiaryDataCrypto.class), "widget", "app", "key");
+
+        var error = assertThrows(ResponseStatusException.class,
+                () -> service.startOrResume("approved@paysplit.test", "NIN", "12345678901", true));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        verify(sessions, never()).save(any());
+    }
+
+
+    @Test
+    void completedFlowWithMismatchedCapturedIdentityRequiresManualReview() throws Exception {
+        KycSessionRepository sessions = mock(KycSessionRepository.class);
+        NotificationService notifications = mock(NotificationService.class);
+        BeneficiaryDataCrypto crypto = mock(BeneficiaryDataCrypto.class);
+        KycSessionEntity session = new KycSessionEntity(UUID.randomUUID(), "PSKYC-identity-mismatch");
+        session.captureIdentity("encrypted-id", "NIN", true);
+        when(crypto.decrypt("encrypted-id")).thenReturn("12345678901");
+        when(sessions.findByReferenceIdForUpdate("PSKYC-identity-mismatch")).thenReturn(Optional.of(session));
+        DojahKycService service = new DojahKycService(mock(AppUserRepository.class), sessions,
+                mock(AuditEventService.class), notifications, crypto, "widget", "app", "key");
+        var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree("""
+                {
+                  "reference_id":"PSKYC-identity-mismatch",
+                  "verification_status":"completed",
+                  "status":true,
+                  "aml":{"status":true},
+                  "id_type":"NIN",
+                  "data":{
+                    "nin_number":"10987654321",
+                    "nin":{"status":true},
+                    "selfie":{"status":true}
+                  }
+                }
+                """);
+
+        service.processWebhook(payload);
+
+        assertEquals("NEEDS_REVIEW", session.getStatus());
+        assertEquals(Boolean.FALSE, session.getIdentityMatchesDojah());
+        verify(notifications).createTransactional(session.getUserId(), "KYC",
+                "Identity verification update", "Your Dojah verification status is now needs review.");
+    }
+
+
+    @Test
+    void completedFlowAutoApprovesOnlyWhenCapturedIdentityAlsoMatches() throws Exception {
+        KycSessionRepository sessions = mock(KycSessionRepository.class);
+        NotificationService notifications = mock(NotificationService.class);
+        BeneficiaryDataCrypto crypto = mock(BeneficiaryDataCrypto.class);
+        KycSessionEntity session = new KycSessionEntity(UUID.randomUUID(), "PSKYC-identity-match");
+        session.captureIdentity("encrypted-id", "NIN", true);
+        when(crypto.decrypt("encrypted-id")).thenReturn("12345678901");
+        when(sessions.findByReferenceIdForUpdate("PSKYC-identity-match")).thenReturn(Optional.of(session));
+        DojahKycService service = new DojahKycService(mock(AppUserRepository.class), sessions,
+                mock(AuditEventService.class), notifications, crypto, "widget", "app", "key");
+        var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree("""
+                {
+                  "reference_id":"PSKYC-identity-match",
+                  "verification_status":"completed",
+                  "status":true,
+                  "aml":{"status":true},
+                  "id_type":"NIN",
+                  "data":{
+                    "nin_number":"12345678901",
+                    "nin":{"status":true},
+                    "selfie":{"status":true}
+                  }
+                }
+                """);
+
+        service.processWebhook(payload);
+
+        assertEquals("APPROVED", session.getStatus());
+        assertEquals(Boolean.TRUE, session.getIdentityMatchesDojah());
+        verify(notifications).createTransactional(session.getUserId(), "KYC",
+                "Identity verification update", "Your Dojah verification status is now approved.");
+    }
+
+
+    @Test
+    void duplicatePendingWebhookDoesNotCreateDuplicateNotifications() throws Exception {
+        KycSessionRepository sessions = mock(KycSessionRepository.class);
+        NotificationService notifications = mock(NotificationService.class);
+        UUID userId = UUID.randomUUID();
+        KycSessionEntity session = new KycSessionEntity(userId, "PSKYC-duplicate-pending");
+        when(sessions.findByReferenceIdForUpdate("PSKYC-duplicate-pending")).thenReturn(Optional.of(session));
+        DojahKycService service = new DojahKycService(mock(AppUserRepository.class), sessions,
+                mock(AuditEventService.class), notifications, mock(BeneficiaryDataCrypto.class),
+                "widget", "app", "key");
+        var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree("""
+                {"reference_id":"PSKYC-duplicate-pending","verification_status":"pending"}
+                """);
+
+        service.processWebhook(payload);
+        service.processWebhook(payload);
+
+        assertEquals("PENDING", session.getStatus());
+        verify(notifications, times(1)).create(userId, "KYC",
+                "Identity verification update", "Your Dojah verification status is now pending.");
+    }
+
 }

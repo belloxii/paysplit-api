@@ -48,11 +48,26 @@ public class DojahKycService {
     @Transactional
     public KycSessionResponse startOrResume(String email, String identityType, String identityNumber, boolean consent) {
         requireConfigured();
+        String normalizedType = identityType == null ? "" : identityType.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!Set.of("NIN", "BVN").contains(normalizedType)
+                || identityNumber == null || !identityNumber.matches("[0-9]{11}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Choose NIN or BVN and provide a valid 11-digit identity number.");
+        }
+        if (!consent) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Consent is required before processing your identity information.");
+        }
+        identityType = normalizedType;
         AppUser user = requireUser(email);
         KycSessionEntity newest = sessions.findFirstByUserIdOrderByCreatedAtDesc(user.getId()).orElse(null);
         if (newest != null && "NEEDS_REVIEW".equals(newest.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Your verification is awaiting manual review. You cannot start another one yet.");
+        }
+        if (newest != null && "APPROVED".equals(newest.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Your identity verification is already approved. Contact support if your identity details need to change.");
         }
         KycSessionEntity session = sessions
                 .findFirstByUserIdAndStatusInOrderByCreatedAtDesc(user.getId(), ACTIVE_STATUSES)
@@ -84,8 +99,16 @@ public class DojahKycService {
         if (referenceId.isBlank() || providerStatus.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dojah webhook is missing its reference or status.");
         }
-        KycSessionEntity session = sessions.findByReferenceId(referenceId)
+        if (referenceId.length() > 100 || providerStatus.length() > 40) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dojah webhook reference or status is invalid.");
+        }
+        // Serialize provider callbacks with each other and with administrator review.
+        KycSessionEntity session = sessions.findByReferenceIdForUpdate(referenceId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "KYC reference was not found."));
+        // Terminal outcomes are immutable. In particular, a delayed provider callback
+        // must never overwrite an administrator's manual approval or rejection.
+        if (isTerminal(session.getStatus())) return;
+        String idType = payload.path("id_type").asText(null);
         String nextStatus;
         switch (providerStatus.toLowerCase()) {
             case "ongoing" -> nextStatus = "IN_PROGRESS";
@@ -99,17 +122,22 @@ public class DojahKycService {
         Boolean amlStatus = booleanValue(payload.path("aml").path("status"));
         Boolean identityPassed = identityChecksPassed(payload.path("data"));
         Boolean livenessPassed = booleanValue(payload.path("data").path("selfie").path("status"));
-        String idType = payload.path("id_type").asText(null);
+        // Provider callbacks can be delayed or delivered out of order. Do not let an
+        // older "ongoing" event mutate identity evidence after the session reached PENDING.
+        if (!mayAdvance(session.getStatus(), nextStatus)) return;
         Boolean identityMatchesDojah = compareIdentityFromWebhook(payload, idType, session);
         if (identityMatchesDojah != null) session.recordIdentityWebhookMatch(identityMatchesDojah);
-
-        // Provider evidence may arrive again after the session entered NEEDS_REVIEW.
-        // Refresh the safe summary on every valid webhook, but never let a replay
-        // change a terminal status or overwrite an administrator's decision.
+        // A completed widget flow is not enough to auto-approve: the captured NIN/BVN
+        // must also match the identity evidence returned by Dojah. Missing or mismatched
+        // evidence is routed to manual review instead of granting payout access.
+        if ("completed".equalsIgnoreCase(providerStatus) && "APPROVED".equals(nextStatus)
+                && !Boolean.TRUE.equals(identityMatchesDojah)) {
+            nextStatus = "NEEDS_REVIEW";
+        }
         session.updateProviderSummary(providerStatus, idType, overallStatus,
                 amlStatus, identityPassed, livenessPassed);
 
-        if (!isTerminal(session.getStatus()) && !session.getStatus().equals(nextStatus)) {
+        if (!session.getStatus().equals(nextStatus)) {
             session.updateStatus(nextStatus);
             String notificationBody = "Your Dojah verification status is now "
                     + nextStatus.replace("_", " ").toLowerCase() + ".";
@@ -192,8 +220,12 @@ public class DojahKycService {
         while (fields.hasNext()) {
             var field = fields.next();
             if ("selfie".equals(field.getKey())) continue;
+            JsonNode check = field.getValue();
+            // Dojah may include scalar identity metadata beside check objects.
+            // Only verification-check objects participate in pass/fail evaluation.
+            if (!check.isObject() || !check.has("status")) continue;
             foundIdentityCheck = true;
-            JsonNode status = field.getValue().path("status");
+            JsonNode status = check.path("status");
             if (!status.isBoolean() || !status.asBoolean()) return false;
         }
         return foundIdentityCheck;
@@ -225,12 +257,24 @@ public class DojahKycService {
         Iterator<JsonNode> checks = data.elements();
         while (checks.hasNext()) {
             JsonNode check = checks.next();
-            if (!check.isObject() || !check.path("status").isBoolean()
-                    || !check.path("status").asBoolean()) {
-                return false;
-            }
+            // Ignore scalar metadata such as returned identity numbers; every actual
+            // check object must expose an explicit successful boolean status.
+            if (!check.isObject() || !check.has("status")) continue;
+            if (!check.path("status").isBoolean() || !check.path("status").asBoolean()) return false;
         }
         return true;
+    }
+
+    private boolean mayAdvance(String current, String next) {
+        if (current == null) return false;
+        if (current.equals(next)) return true;
+        if ("IN_PROGRESS".equals(current)) {
+            return Set.of("PENDING", "APPROVED", "NEEDS_REVIEW", "FAILED", "ABANDONED").contains(next);
+        }
+        if ("PENDING".equals(current)) {
+            return Set.of("APPROVED", "NEEDS_REVIEW", "FAILED", "ABANDONED").contains(next);
+        }
+        return false;
     }
 
     private boolean isTerminal(String status) {

@@ -15,6 +15,10 @@ public interface KycSessionRepository extends JpaRepository<KycSessionEntity, UU
     Optional<KycSessionEntity> findFirstByUserIdOrderByCreatedAtDesc(UUID userId);
     Optional<KycSessionEntity> findFirstByUserIdAndStatusInOrderByCreatedAtDesc(UUID userId, Collection<String> statuses);
     Optional<KycSessionEntity> findByReferenceId(String referenceId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select session from KycSessionEntity session where session.referenceId = :referenceId")
+    Optional<KycSessionEntity> findByReferenceIdForUpdate(@Param("referenceId") String referenceId);
     Page<KycSessionEntity> findAllByStatusOrderByCreatedAtAsc(String status, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

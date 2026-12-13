@@ -1,56 +1,66 @@
-# Phase 4 — payday reminders and automation guardrails
+# Phase 4 — KYC and restricted-action security
 
 ## Purpose
 
-Phase 4 adds a durable reminder workflow around the salary schedules introduced in Phase 3. It closes the gap between an expected payday and a verified incoming payment without treating a calendar date as proof that money has arrived.
+Harden the Dojah verification lifecycle and ensure that identity verification is authoritative before users can perform sensitive money-moving actions.
 
-## Delivered
+## Delivered in this phase
 
-- A scheduled backend poll checks active salary schedules whose expected payday is today or earlier in the Africa/Lagos business timezone.
-- Each schedule stores the last payday date for which a reminder was sent.
-- A reminder is created once per expected payday and appears in the existing in-app notification centre.
-- A PostgreSQL pessimistic row lock serialises reminder processing across concurrent application instances.
-- A partial index supports efficient lookup of active due schedules.
-- Poll interval and initial delay are configurable through `APP_SALARY_REMINDER_INTERVAL_MS` and `APP_SALARY_REMINDER_INITIAL_DELAY_MS`.
-- Unit tests cover due reminders and repeat suppression.
+- Dojah callbacks are authenticated using the configured webhook secret and an HMAC-SHA256 signature over the exact raw request body. Invalid or missing signatures are rejected before JSON parsing or business processing.
+- KYC webhook processing now obtains a PostgreSQL pessimistic write lock by provider reference. Concurrent provider callbacks serialize with administrator review decisions.
+- Terminal KYC outcomes are immutable. Late callbacks cannot overwrite APPROVED, REJECTED, FAILED, ABANDONED, or NEEDS_REVIEW states, including a decision already made by an administrator.
+- Non-terminal transitions are monotonic: an out-of-order ongoing callback cannot move a session backwards after it has reached PENDING.
+- A completed widget flow is not itself proof of successful KYC. Automatic approval requires explicit successful overall status, AML screening, identity checks, liveness, and a match between the captured NIN/BVN and identity evidence returned by Dojah. Missing or mismatched identity evidence is routed to manual review.
+- KYC start requests validate the selected identity type, exact 11-digit identity value, and explicit consent at the service boundary as well as the request-validation boundary.
+- An already-approved KYC session cannot be restarted in a way that silently replaces its captured identity data.
+- Administrator decisions remain restricted to NEEDS_REVIEW sessions, require a reason, are serialized with webhook processing, and are recorded in the audit log with a user notification. An explicit captured-identity mismatch cannot be manually approved; the user must be asked to restart verification with the correct identity.
+- Existing restricted-action checks were regression-tested: manual wallet allocation is denied unless the latest KYC session is APPROVED. Bank transfers and permanent salary collection account provisioning also enforce approved KYC in their service layer.
 
-## Financial behaviour
+## Restricted actions
 
-The scheduler is a reminder mechanism, not a payment or allocation trigger.
+The backend must continue to enforce KYC regardless of frontend visibility:
 
-- It never creates a deposit, credits a wallet, executes an allocation, or initiates a bank transfer.
-- The existing Flutterwave server-side verification remains the source of truth for incoming funds.
-- A verified Flutterwave deposit triggers the existing automatic allocation flow and payout queue.
-- Manual salary-cycle execution remains an explicit user action protected by the Phase 3 idempotency rules.
-- Simulated deposits remain non-funded and cannot trigger real wallet movements.
+- Bank transfers and beneficiary payout execution; regression tests prove a user awaiting KYC review cannot reserve funds or create a payout.
+- Manual wallet allocation / Run Now.
+- Allocation rules cannot be enabled until the latest KYC session is APPROVED; new rules requested as enabled are saved disabled before approval.
+- Permanent salary collection account provisioning.
+- Administrator salary test pay-ins for a target employee.
 
-This preserves the assessment requirement that PaySplit must split incoming salary while preventing a calendar event from creating or moving money that has not been received.
-
-## Configuration
-
-| Variable | Default | Purpose |
-|---|---:|---|
-| `APP_SALARY_REMINDER_INTERVAL_MS` | `3600000` | Poll interval (one hour) |
-| `APP_SALARY_REMINDER_INITIAL_DELAY_MS` | `30000` | Delay after application startup |
-
-No new provider credentials are required. Reminders use the existing authenticated in-app notifications API.
-
-## Migration
-
-Flyway migration `V16__salary_payday_reminders.sql` adds `last_reminded_pay_date` and a partial index over active schedules.
-
-## Not included
-
-- Calendar-triggered allocation or bank transfers without a verified pay-in.
-- Email or SMS delivery; notifications remain in-app.
-- Production activation of Flutterwave or Dojah.
-- A claim that provider sandbox round trips have passed; these still require the user's own sandbox credentials and webhook setup.
+Beneficiary setup may remain available before KYC so users can prepare recipients, but no payout can execute until KYC is approved.
 
 ## Verification
 
-Run the backend test suite and container build before merging:
+Regression tests cover:
 
-```bash
-mvn -B verify
-docker build -t paysplit-api:ci .
+- Valid and invalid Dojah webhook signatures.
+- Failed AML results entering manual review.
+- Captured identity mismatch entering manual review even when other checks pass.
+- Delayed/out-of-order webhook events not regressing a pending session.
+- Late provider callbacks not overwriting an administrator's decision.
+- Approved sessions not being restarted to replace captured identity.
+- Manual allocation being blocked without approved KYC.
+- Bank transfers being blocked before beneficiary lookup or wallet reservation when KYC is not approved.
+- New allocation rules remaining disabled until KYC approval.
+- Existing manual-review authorization, reason, and duplicate-decision controls.
+- Manual approval being rejected when the captured identity explicitly mismatches Dojah evidence.
+
+No database migration is required for these changes.
+
+## Operational configuration
+
+Set DOJAH_WEBHOOK_SECRET to the secret used to authenticate Dojah webhook requests. Keep it server-side; never expose it to the browser. Configure the webhook URL as:
+
 ```
+POST /api/v1/webhooks/dojah/kyc
+```
+
+The current handler expects the x-dojah-signature header to contain the hexadecimal HMAC-SHA256 digest of the exact raw request body. Confirm that the signature format configured by the Dojah account matches this contract before enabling production traffic.
+
+## Still requires provider-side acceptance
+
+- Run a real Dojah sandbox verification for both NIN and BVN and confirm the exact webhook signature header and payload shape.
+- Exercise AML pass, AML flag, liveness failure, identity mismatch, abandoned flow, webhook retry, and delayed webhook cases using the account's configured EasyOnboard flow.
+- Confirm the webhook endpoint is reachable over HTTPS and the provider sends the expected signature.
+- Confirm admin manual-review decisions against real provider evidence.
+
+Passing automated tests does not certify the external Dojah sandbox or production account configuration.
