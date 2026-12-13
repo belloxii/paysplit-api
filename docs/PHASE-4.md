@@ -22,6 +22,7 @@ The backend must continue to enforce KYC regardless of frontend visibility:
 
 - Bank transfers and beneficiary payout execution.
 - Manual wallet allocation / Run Now.
+- Allocation rules cannot be enabled until the latest KYC session is APPROVED; new rules requested as enabled are saved disabled before approval.
 - Permanent salary collection account provisioning.
 - Administrator salary test pay-ins for a target employee.
 
@@ -38,6 +39,7 @@ Regression tests cover:
 - Late provider callbacks not overwriting an administrator's decision.
 - Approved sessions not being restarted to replace captured identity.
 - Manual allocation being blocked without approved KYC.
+- New allocation rules remaining disabled until KYC approval.
 - Existing manual-review authorization, reason, and duplicate-decision controls.
 
 No database migration is required for these changes.
