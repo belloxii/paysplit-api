@@ -108,6 +108,7 @@ public class DojahKycService {
         // Terminal outcomes are immutable. In particular, a delayed provider callback
         // must never overwrite an administrator's manual approval or rejection.
         if (isTerminal(session.getStatus())) return;
+        String idType = payload.path("id_type").asText(null);
         String nextStatus;
         switch (providerStatus.toLowerCase()) {
             case "ongoing" -> nextStatus = "IN_PROGRESS";
@@ -121,12 +122,18 @@ public class DojahKycService {
         Boolean amlStatus = booleanValue(payload.path("aml").path("status"));
         Boolean identityPassed = identityChecksPassed(payload.path("data"));
         Boolean livenessPassed = booleanValue(payload.path("data").path("selfie").path("status"));
-        String idType = payload.path("id_type").asText(null);
         // Provider callbacks can be delayed or delivered out of order. Do not let an
         // older "ongoing" event mutate identity evidence after the session reached PENDING.
         if (!mayAdvance(session.getStatus(), nextStatus)) return;
         Boolean identityMatchesDojah = compareIdentityFromWebhook(payload, idType, session);
         if (identityMatchesDojah != null) session.recordIdentityWebhookMatch(identityMatchesDojah);
+        // A completed widget flow is not enough to auto-approve: the captured NIN/BVN
+        // must also match the identity evidence returned by Dojah. Missing or mismatched
+        // evidence is routed to manual review instead of granting payout access.
+        if ("completed".equalsIgnoreCase(providerStatus) && "APPROVED".equals(nextStatus)
+                && !Boolean.TRUE.equals(identityMatchesDojah)) {
+            nextStatus = "NEEDS_REVIEW";
+        }
         session.updateProviderSummary(providerStatus, idType, overallStatus,
                 amlStatus, identityPassed, livenessPassed);
 
