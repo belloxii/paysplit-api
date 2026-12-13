@@ -106,8 +106,12 @@ public class DojahKycService {
         KycSessionEntity session = sessions.findFirstByUserIdOrderByCreatedAtDesc(user.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No KYC session found."));
         String identityType = session.isIdentityCaptured() ? session.getCapturedIdentityType() : "BVN";
-        requireConfigured(identityType);
-        return KycSessionResponse.from(session, widgetIdFor(identityType), appId, publicKey);
+        String sessionWidgetId = "";
+        if ("IN_PROGRESS".equals(session.getStatus()) || "PENDING".equals(session.getStatus())) {
+            requireConfigured(identityType);
+            sessionWidgetId = widgetIdFor(identityType);
+        }
+        return KycSessionResponse.from(session, sessionWidgetId, appId, publicKey);
     }
 
     @Transactional
