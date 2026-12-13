@@ -74,6 +74,10 @@ public class AdminKycReviewService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "This KYC session is no longer awaiting manual review.");
         }
+        if (normalizedDecision.equals("APPROVE") && Boolean.FALSE.equals(session.getIdentityMatchesDojah())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The captured NIN/BVN does not match Dojah identity evidence. This session cannot be approved; reject it and ask the user to restart verification with the correct identity.");
+        }
 
         String nextStatus = normalizedDecision.equals("APPROVE") ? "APPROVED" : "REJECTED";
         session.recordAdminReview(admin.getId(), nextStatus, normalizedReason);
