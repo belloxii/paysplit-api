@@ -26,7 +26,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 class FlutterwavePermanentVirtualAccountTest {
     private static final String MOCK_ACCOUNT_NUMBER = "0123456789";
-    private static final String MOCK_BANK_NAME = "Flutterwave MFB";
     private static final String TEST_KEY = "FLWSECK_TEST-" + "x".repeat(24);
 
     @Test
@@ -101,13 +100,11 @@ class FlutterwavePermanentVirtualAccountTest {
         assertThat(first.accountNumber()).isEqualTo(MOCK_ACCOUNT_NUMBER);
         assertThat(second.accountNumber()).isEqualTo(MOCK_ACCOUNT_NUMBER);
         assertThat(first.txRef()).isNotEqualTo(second.txRef());
-        verify(accounts, never()).existsByBankNameIgnoreCaseAndAccountNumberAndUserIdNot(
-                MOCK_BANK_NAME, MOCK_ACCOUNT_NUMBER, firstUser.getId());
         server.verify();
     }
 
     @Test
-    void rejectsAnAccountNumberAlreadyAssignedToAnotherCustomerInLiveMode() {
+    void persistsProviderAccountNumberWithoutTreatingItAsTheCustomerIdentity() {
         AppUserRepository users = mock(AppUserRepository.class);
         VirtualAccountRepository accounts = mock(VirtualAccountRepository.class);
         KycSessionRepository kycSessions = mock(KycSessionRepository.class);
@@ -121,8 +118,6 @@ class FlutterwavePermanentVirtualAccountTest {
         when(accounts.findByUserIdAndIdempotencyKey(user.getId(), "live-key")).thenReturn(Optional.empty());
         when(accounts.findFirstByUserIdAndAccountTypeOrderByCreatedAtDesc(user.getId(), "STATIC"))
                 .thenReturn(Optional.empty());
-        when(accounts.existsByBankNameIgnoreCaseAndAccountNumberAndUserIdNot(
-                MOCK_BANK_NAME, MOCK_ACCOUNT_NUMBER, user.getId())).thenReturn(true);
 
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
@@ -145,10 +140,10 @@ class FlutterwavePermanentVirtualAccountTest {
                 users, accounts, kycSessions, crypto, builder,
                 "https://api.flutterwave.com/v3", "FLWSECK-" + "x".repeat(24));
 
-        assertThatThrownBy(() -> service.createPermanent(user.getEmail(), "live-key"))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("already assigned to another customer");
-        verify(accounts, never()).save(any());
+        VirtualAccountResponse response = service.createPermanent(user.getEmail(), "live-key");
+
+        assertThat(response.accountNumber()).isEqualTo(MOCK_ACCOUNT_NUMBER);
+        verify(accounts).save(any(VirtualAccountEntity.class));
         server.verify();
     }
 
