@@ -54,6 +54,10 @@ public class DojahKycService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Your verification is awaiting manual review. You cannot start another one yet.");
         }
+        if (newest != null && "APPROVED".equals(newest.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Your identity verification is already approved. Contact support if your identity details need to change.");
+        }
         KycSessionEntity session = sessions
                 .findFirstByUserIdAndStatusInOrderByCreatedAtDesc(user.getId(), ACTIVE_STATUSES)
                 .orElseGet(() -> {
@@ -84,8 +88,15 @@ public class DojahKycService {
         if (referenceId.isBlank() || providerStatus.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dojah webhook is missing its reference or status.");
         }
-        KycSessionEntity session = sessions.findByReferenceId(referenceId)
+        if (referenceId.length() > 100 || providerStatus.length() > 40) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dojah webhook reference or status is invalid.");
+        }
+        // Serialize provider callbacks with each other and with administrator review.
+        KycSessionEntity session = sessions.findByReferenceIdForUpdate(referenceId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "KYC reference was not found."));
+        // Terminal outcomes are immutable. In particular, a delayed provider callback
+        // must never overwrite an administrator's manual approval or rejection.
+        if (isTerminal(session.getStatus())) return;
         String nextStatus;
         switch (providerStatus.toLowerCase()) {
             case "ongoing" -> nextStatus = "IN_PROGRESS";
@@ -103,13 +114,13 @@ public class DojahKycService {
         Boolean identityMatchesDojah = compareIdentityFromWebhook(payload, idType, session);
         if (identityMatchesDojah != null) session.recordIdentityWebhookMatch(identityMatchesDojah);
 
-        // Provider evidence may arrive again after the session entered NEEDS_REVIEW.
-        // Refresh the safe summary on every valid webhook, but never let a replay
-        // change a terminal status or overwrite an administrator's decision.
+        // Provider callbacks can be delayed or delivered out of order. Do not let an
+        // older "ongoing" event move a session backwards after it reached PENDING.
+        if (!mayAdvance(session.getStatus(), nextStatus)) return;
         session.updateProviderSummary(providerStatus, idType, overallStatus,
                 amlStatus, identityPassed, livenessPassed);
 
-        if (!isTerminal(session.getStatus()) && !session.getStatus().equals(nextStatus)) {
+        if (!session.getStatus().equals(nextStatus)) {
             session.updateStatus(nextStatus);
             String notificationBody = "Your Dojah verification status is now "
                     + nextStatus.replace("_", " ").toLowerCase() + ".";
@@ -231,6 +242,18 @@ public class DojahKycService {
             }
         }
         return true;
+    }
+
+    private boolean mayAdvance(String current, String next) {
+        if (current == null) return false;
+        if (current.equals(next)) return true;
+        if ("IN_PROGRESS".equals(current)) {
+            return Set.of("PENDING", "APPROVED", "NEEDS_REVIEW", "FAILED", "ABANDONED").contains(next);
+        }
+        if ("PENDING".equals(current)) {
+            return Set.of("APPROVED", "NEEDS_REVIEW", "FAILED", "ABANDONED").contains(next);
+        }
+        return false;
     }
 
     private boolean isTerminal(String status) {
