@@ -281,4 +281,34 @@ class DojahKycServiceTest {
         assertEquals("nin-widget", response.widgetId());
         assertEquals("NIN", response.identityType());
     }
+
+    @Test
+    void matchesBvnAgainstNestedDojahGovernmentEvidence() throws Exception {
+        KycSessionRepository sessions = mock(KycSessionRepository.class);
+        NotificationService notifications = mock(NotificationService.class);
+        BeneficiaryDataCrypto crypto = mock(BeneficiaryDataCrypto.class);
+        KycSessionEntity session = new KycSessionEntity(UUID.randomUUID(), "PSKYC-bvn-match");
+        session.captureIdentity("encrypted-bvn", "BVN", true);
+        when(crypto.decrypt("encrypted-bvn")).thenReturn("12345678901");
+        when(sessions.findByReferenceIdForUpdate("PSKYC-bvn-match")).thenReturn(Optional.of(session));
+        DojahKycService service = new DojahKycService(mock(AppUserRepository.class), sessions,
+                mock(AuditEventService.class), notifications, crypto, "bvn-widget", "app", "key");
+        var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree("""
+                {
+                  "reference_id":"PSKYC-bvn-match",
+                  "verification_status":"completed",
+                  "status":true,
+                  "aml":{"status":true},
+                  "id_type":"BVN",
+                  "verification_type":"BVN",
+                  "data":{"bvn":{"status":true},"selfie":{"status":true}},
+                  "government_data":{"bvn":{"entity":{"bvn":"12345678901"}}}
+                }
+                """);
+
+        service.processWebhook(payload);
+
+        assertEquals("APPROVED", session.getStatus());
+        assertEquals(Boolean.TRUE, session.getIdentityMatchesDojah());
+    }
 }
