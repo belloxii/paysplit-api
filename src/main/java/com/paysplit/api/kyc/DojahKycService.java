@@ -192,7 +192,11 @@ public class DojahKycService {
                 && !selectedType.equalsIgnoreCase(providerIdType)) return false;
         String captured = dataCrypto.decrypt(encrypted);
         List<String> candidates = new ArrayList<>();
-        collectIdentityCandidates(payload, selectedType, candidates);
+        // Only government identity evidence is authoritative for matching the captured
+        // BVN/NIN. Do not accept a coincidental number from metadata, request echoes,
+        // widget fields, or unrelated provider sections elsewhere in the payload.
+        JsonNode governmentEvidence = payload.path("data").path("government_data").path("data");
+        collectIdentityCandidates(governmentEvidence, selectedType, candidates);
         if (candidates.isEmpty()) return null;
         for (String candidate : candidates) {
             if (candidate != null && MessageDigest.isEqual(

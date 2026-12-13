@@ -158,9 +158,9 @@ class DojahKycServiceTest {
                   "aml":{"status":true},
                   "id_type":"NIN",
                   "data":{
-                    "nin_number":"10987654321",
                     "nin":{"status":true},
-                    "selfie":{"status":true}
+                    "selfie":{"status":true},
+                    "government_data":{"data":{"nin":{"entity":{"nin":"10987654321"}}}}
                   }
                 }
                 """);
@@ -193,9 +193,9 @@ class DojahKycServiceTest {
                   "aml":{"status":true},
                   "id_type":"NIN",
                   "data":{
-                    "nin_number":"12345678901",
                     "nin":{"status":true},
-                    "selfie":{"status":true}
+                    "selfie":{"status":true},
+                    "government_data":{"data":{"nin":{"entity":{"nin":"12345678901"}}}}
                   }
                 }
                 """);
@@ -307,8 +307,8 @@ class DojahKycServiceTest {
                   "aml":{"status":true},
                   "id_type":"BVN",
                   "verification_type":"BVN",
-                  "data":{"bvn":{"status":true},"selfie":{"status":true}},
-                  "government_data":{"bvn":{"entity":{"bvn":"12345678901"}}}
+                  "data":{"bvn":{"status":true},"selfie":{"status":true},
+                    "government_data":{"data":{"bvn":{"entity":{"bvn":"12345678901"}}}}}
                 }
                 """);
 
