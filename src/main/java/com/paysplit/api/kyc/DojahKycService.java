@@ -48,6 +48,17 @@ public class DojahKycService {
     @Transactional
     public KycSessionResponse startOrResume(String email, String identityType, String identityNumber, boolean consent) {
         requireConfigured();
+        String normalizedType = identityType == null ? "" : identityType.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!Set.of("NIN", "BVN").contains(normalizedType)
+                || identityNumber == null || !identityNumber.matches("[0-9]{11}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Choose NIN or BVN and provide a valid 11-digit identity number.");
+        }
+        if (!consent) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Consent is required before processing your identity information.");
+        }
+        identityType = normalizedType;
         AppUser user = requireUser(email);
         KycSessionEntity newest = sessions.findFirstByUserIdOrderByCreatedAtDesc(user.getId()).orElse(null);
         if (newest != null && "NEEDS_REVIEW".equals(newest.getStatus())) {
@@ -111,12 +122,11 @@ public class DojahKycService {
         Boolean identityPassed = identityChecksPassed(payload.path("data"));
         Boolean livenessPassed = booleanValue(payload.path("data").path("selfie").path("status"));
         String idType = payload.path("id_type").asText(null);
+        // Provider callbacks can be delayed or delivered out of order. Do not let an
+        // older "ongoing" event mutate identity evidence after the session reached PENDING.
+        if (!mayAdvance(session.getStatus(), nextStatus)) return;
         Boolean identityMatchesDojah = compareIdentityFromWebhook(payload, idType, session);
         if (identityMatchesDojah != null) session.recordIdentityWebhookMatch(identityMatchesDojah);
-
-        // Provider callbacks can be delayed or delivered out of order. Do not let an
-        // older "ongoing" event move a session backwards after it reached PENDING.
-        if (!mayAdvance(session.getStatus(), nextStatus)) return;
         session.updateProviderSummary(providerStatus, idType, overallStatus,
                 amlStatus, identityPassed, livenessPassed);
 
