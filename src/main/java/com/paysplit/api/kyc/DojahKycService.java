@@ -220,8 +220,12 @@ public class DojahKycService {
         while (fields.hasNext()) {
             var field = fields.next();
             if ("selfie".equals(field.getKey())) continue;
+            JsonNode check = field.getValue();
+            // Dojah may include scalar identity metadata beside check objects.
+            // Only verification-check objects participate in pass/fail evaluation.
+            if (!check.isObject() || !check.has("status")) continue;
             foundIdentityCheck = true;
-            JsonNode status = field.getValue().path("status");
+            JsonNode status = check.path("status");
             if (!status.isBoolean() || !status.asBoolean()) return false;
         }
         return foundIdentityCheck;
@@ -253,10 +257,10 @@ public class DojahKycService {
         Iterator<JsonNode> checks = data.elements();
         while (checks.hasNext()) {
             JsonNode check = checks.next();
-            if (!check.isObject() || !check.path("status").isBoolean()
-                    || !check.path("status").asBoolean()) {
-                return false;
-            }
+            // Ignore scalar metadata such as returned identity numbers; every actual
+            // check object must expose an explicit successful boolean status.
+            if (!check.isObject() || !check.has("status")) continue;
+            if (!check.path("status").isBoolean() || !check.path("status").asBoolean()) return false;
         }
         return true;
     }
