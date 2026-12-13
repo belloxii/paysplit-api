@@ -36,6 +36,7 @@ class FlutterwavePaymentIdempotencyTest {
                 user.getId(), "PS-VERIFY-ONCE", "verify-once", "fingerprint", 125050L, "NGN");
 
         when(users.findByEmailIgnoreCase(email)).thenReturn(Optional.of(user));
+        when(users.findById(user.getId())).thenReturn(Optional.of(user));
         when(intents.findByTxRefAndUserId(intent.getTxRef(), user.getId())).thenReturn(Optional.of(intent));
         when(intents.findByIdForUpdate(intent.getId())).thenReturn(Optional.of(intent));
 
