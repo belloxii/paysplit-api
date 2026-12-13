@@ -113,4 +113,17 @@ class AdminKycReviewServiceTest {
         assertEquals(Boolean.FALSE, page.content().get(0).identityMatchesDojah());
     }
 
+
+    @Test
+    void refusesManualApprovalWhenCapturedIdentityExplicitlyMismatchesDojah() {
+        session.recordIdentityWebhookMatch(false);
+
+        assertThrows(ResponseStatusException.class,
+                () -> service.decide("admin@paysplit.test", sessionId, "APPROVE",
+                        "Attempted manual approval of mismatched identity."));
+        assertEquals("NEEDS_REVIEW", session.getStatus());
+        verify(notifications, never()).createTransactional(
+                any(UUID.class), any(String.class), any(String.class), any(String.class));
+    }
+
 }
