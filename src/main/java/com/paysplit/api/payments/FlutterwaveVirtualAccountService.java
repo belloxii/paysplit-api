@@ -17,6 +17,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -184,11 +185,22 @@ public class FlutterwaveVirtualAccountService {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                         "Flutterwave did not confirm permanent collection account creation.");
             }
+            // A permanent collection account must belong to one PaySplit customer only.
+            // Reject a provider response that reuses an account already assigned to another user.
+            if (accounts.existsByBankNameIgnoreCaseAndAccountNumber(bankName, accountNumber)) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                        "Flutterwave returned a collection account number already assigned to another customer. No account was saved. Please retry later or contact support.");
+            }
             VirtualAccountEntity entity = accounts.save(new VirtualAccountEntity(
                     user.getId(), txRef, key, fingerprint, accountNumber, bankName,
                     data.path("flw_ref").asText(null), data.path("note").asText("Permanent PaySplit collection account")));
             kycSession.clearIdentityAfterProvisioning();
             return VirtualAccountResponse.from(entity);
+        } catch (DataIntegrityViolationException exception) {
+            // The database unique index closes the race where two requests receive
+            // the same provider account number at nearly the same time.
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Flutterwave returned a collection account number already assigned to another customer. No account was saved. Please retry later or contact support.");
         } catch (RestClientResponseException exception) {
             String field = identityType.toLowerCase(java.util.Locale.ROOT);
             String reason = "Flutterwave rejected the " + field + " value. Confirm it is the correct 11-digit " + identityType + ".";
