@@ -24,13 +24,16 @@ public class AdminKycReviewService {
     private final KycSessionRepository sessions;
     private final AuditEventService audit;
     private final NotificationService notifications;
+    private final AmlEnforcementSettingsService amlSettings;
 
     public AdminKycReviewService(AppUserRepository users, KycSessionRepository sessions,
-            AuditEventService audit, NotificationService notifications) {
+            AuditEventService audit, NotificationService notifications,
+            AmlEnforcementSettingsService amlSettings) {
         this.users = users;
         this.sessions = sessions;
         this.audit = audit;
         this.notifications = notifications;
+        this.amlSettings = amlSettings;
     }
 
     @Transactional(readOnly = true)
@@ -53,7 +56,7 @@ public class AdminKycReviewService {
                     session.getIdentityChecksPassed(), session.getLivenessPassed(), session.getIdentityMatchesDojah());
         }).filter(item -> item != null).toList();
         return new ReviewPage(items, result.getNumber(), result.getSize(),
-                result.getTotalElements(), result.getTotalPages());
+                result.getTotalElements(), result.getTotalPages(), amlSettings.isEnabled());
     }
 
     @Transactional
@@ -87,13 +90,13 @@ public class AdminKycReviewService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Approval requires successful provider, identity, liveness and government ID match checks.");
             }
-            if (!Boolean.TRUE.equals(session.getAmlStatus()) && !session.isAmlClearedAfterReview()) {
+            if (amlSettings.isEnabled() && !Boolean.TRUE.equals(session.getAmlStatus()) && !session.isAmlClearedAfterReview()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Dojah AML screening has not passed or been formally cleared after compliance review.");
             }
         }
 
-        String nextStatus = normalizedDecision.equals("APPROVE") ? "APPROVED" : "REJECTED";
+        boolean demoAmlBypass = normalizedDecision.equals("APPROVE") && !amlSettings.isEnabled()\n                && !Boolean.TRUE.equals(session.getAmlStatus()) && !session.isAmlClearedAfterReview();\n        String nextStatus = normalizedDecision.equals("APPROVE") ? "APPROVED" : "REJECTED";
         session.recordAdminReview(admin.getId(), nextStatus, normalizedReason);
         audit.record(admin.getId(), "KYC_SESSION", session.getId(), "ADMIN_KYC_REVIEW_DECIDED",
                 Map.of("targetUserId", session.getUserId().toString(),
@@ -102,7 +105,7 @@ public class AdminKycReviewService {
         String title = normalizedDecision.equals("APPROVE")
                 ? "Identity verification approved" : "Identity verification not approved";
         String body = normalizedDecision.equals("APPROVE")
-                ? "Your identity verification has been approved after manual compliance review. " + normalizedReason
+                ? (demoAmlBypass ? "DEMO APPROVAL: AML enforcement was disabled in the isolated demo environment. " : "Your identity verification has been approved after manual compliance review. ") + normalizedReason
                 : "Your identity verification was not approved after manual compliance review. " + normalizedReason;
         notifications.createTransactional(session.getUserId(), "KYC", title, body);
 
