@@ -74,7 +74,7 @@ public class SavingsWalletService {
         item.update(request.category().trim().toUpperCase(java.util.Locale.ROOT), request.targetMinor(), clean(request.description()));
         audit.record(userId, "WALLET", walletId, "SAVINGS_WALLET_UPDATED",
                 Map.of("name", name, "category", item.getCategory()));
-        return SavingsWalletResponse.from(account, item);
+        return response(account, item);
     }
 
     @Transactional
