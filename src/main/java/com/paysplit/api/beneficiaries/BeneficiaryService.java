@@ -1,6 +1,7 @@
 package com.paysplit.api.beneficiaries;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.paysplit.api.audit.AuditEventService;
 import com.paysplit.api.deposits.AllocationEntryRepository;
 import com.paysplit.api.common.PageResponse;
@@ -29,6 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class BeneficiaryService {
     private static final Logger log = LoggerFactory.getLogger(BeneficiaryService.class);
+    private static final ObjectMapper JSON = new ObjectMapper();
     private final AppUserRepository users;
     private final BeneficiaryRepository beneficiaries;
     private final BeneficiaryDataCrypto crypto;
@@ -209,6 +211,24 @@ public class BeneficiaryService {
                 Map.of("bankCode", beneficiary.getBankCode(), "historicalTransfersRetained", true));
     }
 
+    private String providerErrorDetail(String responseBody) {
+        if (responseBody == null || responseBody.isBlank()) return "";
+        try {
+            JsonNode body = JSON.readTree(responseBody);
+            String message = safeProviderMessage(body.path("message").asText(""));
+            return message.isBlank() ? "" : " Flutterwave: " + message;
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    private String safeProviderMessage(String message) {
+        if (message == null || message.isBlank()) return "";
+        String sanitized = message.replaceAll("\\b\\d{10,16}\\b", "[redacted]")
+                .replaceAll("[\\r\\n\\t]+", " ").trim();
+        return sanitized.length() > 240 ? sanitized.substring(0, 240) : sanitized;
+    }
+
     private BeneficiaryEntity findOwned(UUID id, UUID userId) {
         return beneficiaries.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Beneficiary not found."));
@@ -226,21 +246,23 @@ public class BeneficiaryService {
                     .retrieve().body(JsonNode.class);
         } catch (HttpStatusCodeException exception) {
             int providerStatus = exception.getStatusCode().value();
+            String providerDetail = providerErrorDetail(exception.getResponseBodyAsString());
             log.warn("Flutterwave account resolution failed with HTTP status {}.", providerStatus);
             if (providerStatus == 400 || providerStatus == 404 || providerStatus == 422) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                        "Flutterwave rejected the bank or account details. Confirm the selected bank and 10-digit account number.", exception);
+                        "Flutterwave rejected the bank or account details. Confirm the selected bank and 10-digit account number."
+                                + providerDetail, exception);
             }
             if (providerStatus == 401 || providerStatus == 403) {
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                        "Flutterwave rejected the backend API credentials. Check the configured secret key and environment.", exception);
+                        "Flutterwave rejected the backend API credentials. Check the configured secret key and environment." + providerDetail, exception);
             }
             if (providerStatus == 429) {
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                         "Flutterwave is rate-limiting account verification. Wait briefly and retry.", exception);
             }
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "Flutterwave account verification is temporarily unavailable (provider HTTP " + providerStatus + "). Retry shortly.", exception);
+                    "Flutterwave account verification is temporarily unavailable (provider HTTP " + providerStatus + "). Retry shortly." + providerDetail, exception);
         } catch (RestClientException exception) {
             log.warn("Flutterwave account resolution request could not be completed.", exception);
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
@@ -251,8 +273,10 @@ public class BeneficiaryService {
         String status = response == null ? "" : response.path("status").asText();
         String name = data == null ? "" : data.path("account_name").asText("");
         if (!"success".equalsIgnoreCase(status) || name.isBlank()) {
+            String providerMessage = response == null ? "" : safeProviderMessage(response.path("message").asText(""));
+            String detail = providerMessage.isBlank() ? "" : " Flutterwave: " + providerMessage;
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Flutterwave did not return a verified account name. Check the bank and account number.");
+                    "Flutterwave did not return a verified account name. Check the bank and account number." + detail);
         }
         String bankName = banks().stream().filter(bank -> bank.code().equals(request.bankCode()))
                 .map(BankResponse::name).findFirst()
