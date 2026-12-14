@@ -57,7 +57,14 @@ public class UserProfileService {
         user.updateProfilePhoto(saved);
         audit.record(user.getId(), "USER", user.getId(), "PROFILE_PHOTO_UPDATED",
                 Map.of("format", "JPEG", "dimensions", "256x256"));
-        if (previous != null && !previous.equals(saved)) {\n            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {\n                @Override public void afterCommit() { photos.delete(previous); }\n            });\n        }
+        if (previous != null && !previous.equals(saved)) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    photos.delete(previous);
+                }
+            });
+        }
         return UserProfileResponse.from(user);
     }
 
