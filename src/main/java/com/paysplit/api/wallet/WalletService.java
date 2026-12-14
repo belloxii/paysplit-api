@@ -163,6 +163,10 @@ public class WalletService {
                     payoutHold ? "Pending salary payouts cannot be used for manual transfers."
                             : "Automated salary payouts must use the pending-payouts wallet.");
         }
+        long availableMinor = journal == null ? account.getBalanceMinor() : journal.balanceMinor(account);
+        if (amountMinor > availableMinor) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Insufficient wallet balance.");
+        }
         try {
             account.debit(amountMinor);
         } catch (IllegalArgumentException exception) {
@@ -212,7 +216,8 @@ public class WalletService {
         WalletAccountEntity available = accounts.findByUserIdAndName(user.getId(), "Available")
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
                         "There are no verified funds available to allocate."));
-        if (request.amountMinor() > available.getBalanceMinor()) {
+        long availableMinor = journal == null ? available.getBalanceMinor() : journal.balanceMinor(available);
+        if (request.amountMinor() > availableMinor) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The requested allocation exceeds the available wallet balance.");
         }
         var userRules = rules.findAllByUserIdOrderByPriorityAscCreatedAtAsc(user.getId());
