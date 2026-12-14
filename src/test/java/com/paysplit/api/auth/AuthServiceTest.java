@@ -25,6 +25,7 @@ class AuthServiceTest {
     private JwtService jwt;
     private AuditEventService audit;
     private AccountActionService accountActions;
+    private EmailDeliveryService emailDelivery;
     private AuthService service;
 
     @BeforeEach
@@ -35,7 +36,8 @@ class AuthServiceTest {
         jwt = mock(JwtService.class);
         audit = mock(AuditEventService.class);
         accountActions = mock(AccountActionService.class);
-        service = new AuthService(users, passwords, authenticationManager, jwt, audit, accountActions);
+        emailDelivery = mock(EmailDeliveryService.class);
+        service = new AuthService(users, passwords, authenticationManager, jwt, audit, accountActions, emailDelivery);
     }
 
     @Test
@@ -97,5 +99,7 @@ class AuthServiceTest {
 
         assertEquals("jwt", response.accessToken());
         verify(jwt).issueToken(principal, false);
+        verify(emailDelivery).send(eq("verified@example.com"),
+                eq("New sign-in to your PaySplit account"), anyString());
     }
 }
