@@ -58,13 +58,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private Rule ruleFor(String path) {
+        if (path.equals("/api/v1/virtual-accounts/permanent")) return new Rule("permanent-virtual-account", 5);
+        if (path.startsWith("/api/v1/virtual-accounts")) return new Rule("virtual-accounts", 10);
         if (path.equals("/api/v1/auth/email-verification/confirm-otp")) return new Rule("email-verification-otp", 5);
         if (path.equals("/api/v1/auth/email-verification/request")) return new Rule("email-verification-resend", 3);
         if (path.startsWith("/api/v1/auth/")) return new Rule("auth", 10);
         if (path.startsWith("/api/v1/admin/")) return new Rule("admin", 60);
         if (path.startsWith("/api/v1/transfers") || path.startsWith("/api/v1/payments")
                 || path.startsWith("/api/v1/kyc") || path.startsWith("/api/v1/profile")
-                || path.startsWith("/api/v1/beneficiaries") || path.startsWith("/api/v1/virtual-accounts")
+                || path.startsWith("/api/v1/beneficiaries")
                 || path.startsWith("/api/v1/wallets") || path.startsWith("/api/v1/salary-schedule")) {
             return new Rule("sensitive-operations", 30);
         }
