@@ -54,6 +54,18 @@ class AuthServiceTest {
     }
 
     @Test
+    void duplicateEmailDoesNotCreateAnotherVerificationToken() {
+        when(users.existsByEmailIgnoreCase("used@example.com")).thenReturn(true);
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.register(new RegisterRequest("Existing User", "USED@example.com", "long-password")));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        verify(accountActions, never()).requestVerification(anyString());
+        verify(users, never()).save(any(AppUser.class));
+    }
+
+    @Test
     void loginRejectsCorrectPasswordUntilEmailIsVerified() {
         AppUser user = new AppUser("new@example.com", "encoded", "New User");
         when(authenticationManager.authenticate(any())).thenReturn(
