@@ -22,6 +22,7 @@ public class AppUser {
     @Column(name = "country_code", nullable = false, length = 2) private String countryCode = "NG";
     @Column(name = "currency", nullable = false, length = 3) private String currency = "NGN";
     @Column(name = "employer_name", length = 160) private String employerName;
+    @Column(name = "profile_photo_filename", length = 80) private String profilePhotoFilename;
     @Column(name = "password_changed_at") private Instant passwordChangedAt;
     @Column(name = "email_verified", nullable = false) private boolean emailVerified = false;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
@@ -43,6 +44,8 @@ public class AppUser {
         this.currency = currency;
         this.employerName = employerName;
     }
+    public void updateProfilePhoto(String filename) { this.profilePhotoFilename = filename; }
+    public String getProfilePhotoFilename() { return profilePhotoFilename; }
     public void markEmailVerified() { this.emailVerified = true; }
     public boolean isEmailVerified() { return emailVerified; }
     public void changePassword(String passwordHash) {
