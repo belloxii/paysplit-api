@@ -5,6 +5,8 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -55,7 +57,7 @@ public class UserProfileService {
         user.updateProfilePhoto(saved);
         audit.record(user.getId(), "USER", user.getId(), "PROFILE_PHOTO_UPDATED",
                 Map.of("format", "JPEG", "dimensions", "256x256"));
-        if (previous != null && !previous.equals(saved)) photos.delete(previous);
+        if (previous != null && !previous.equals(saved)) {\n            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {\n                @Override public void afterCommit() { photos.delete(previous); }\n            });\n        }
         return UserProfileResponse.from(user);
     }
 
