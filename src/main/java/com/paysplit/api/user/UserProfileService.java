@@ -1,23 +1,28 @@
 package com.paysplit.api.user;
 
 import com.paysplit.api.audit.AuditEventService;
-import java.util.Map;\nimport org.springframework.web.multipart.MultipartFile;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class UserProfileService {
     private final AppUserRepository users;
     private final AuditEventService audit;
+
     public UserProfileService(AppUserRepository users, AuditEventService audit) {
-        this.users = users; this.audit = audit;
+        this.users = users;
+        this.audit = audit;
     }
+
     @Transactional(readOnly = true)
     public UserProfileResponse get(String email) {
         return UserProfileResponse.from(requireUser(email));
     }
+
     @Transactional
     public UserProfileResponse update(String email, UserProfileRequest request) {
         AppUser user = requireUser(email);
@@ -32,10 +37,33 @@ public class UserProfileService {
                         "phoneProvided", phone != null, "employerProvided", employer != null));
         return UserProfileResponse.from(user);
     }
-    @Transactional(readOnly = true)\n    public String getPhotoFilename(String email) {\n        return requireUser(email).getProfilePhotoFilename();\n    }\n    @Transactional\n    public UserProfileResponse updatePhoto(String email, MultipartFile file, ProfilePhotoStorageService photos) {\n        AppUser user = requireUser(email);\n        String previous = user.getProfilePhotoFilename();\n        String saved = photos.store(file);\n        user.updateProfilePhoto(saved);\n        audit.record(user.getId(), "USER", user.getId(), "PROFILE_PHOTO_UPDATED",\n                Map.of("format", "JPEG", "dimensions", "256x256"));\n        if (previous != null && !previous.equals(saved)) photos.delete(previous);\n        return UserProfileResponse.from(user);\n    }\n    private AppUser requireUser(String email) {
+
+    @Transactional(readOnly = true)
+    public String getPhotoFilename(String email) {
+        String filename = requireUser(email).getProfilePhotoFilename();
+        if (filename == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No profile photo has been uploaded.");
+        }
+        return filename;
+    }
+
+    @Transactional
+    public UserProfileResponse updatePhoto(String email, MultipartFile file, ProfilePhotoStorageService photos) {
+        AppUser user = requireUser(email);
+        String previous = user.getProfilePhotoFilename();
+        String saved = photos.store(file);
+        user.updateProfilePhoto(saved);
+        audit.record(user.getId(), "USER", user.getId(), "PROFILE_PHOTO_UPDATED",
+                Map.of("format", "JPEG", "dimensions", "256x256"));
+        if (previous != null && !previous.equals(saved)) photos.delete(previous);
+        return UserProfileResponse.from(user);
+    }
+
+    private AppUser requireUser(String email) {
         return users.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
     }
+
     private String clean(String value) {
         return value == null || value.isBlank() ? null : value.trim();
     }
