@@ -4,7 +4,9 @@ import com.paysplit.api.common.PageResponse;
 import com.paysplit.api.transfers.TransferResponse;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/v1/beneficiaries")
@@ -28,9 +31,25 @@ public class BeneficiaryController {
     public List<BankResponse> banks() { return service.banks(); }
 
     @PostMapping("/resolve")
-    public ResolveBeneficiaryResponse resolve(@AuthenticationPrincipal UserDetails principal,
+    public ResponseEntity<?> resolve(@AuthenticationPrincipal UserDetails principal,
             @Valid @RequestBody ResolveBeneficiaryRequest request) {
-        return service.resolve(principal.getUsername(), request);
+        try {
+            return ResponseEntity.ok(service.resolve(principal.getUsername(), request));
+        } catch (ResponseStatusException exception) {
+            // Keep this provider detail scoped to beneficiary resolution. Do not enable
+            // global Spring error-message exposure for unrelated endpoints.
+            String message = exception.getReason();
+            if (message == null || message.isBlank()) {
+                message = "PaySplit could not resolve this beneficiary. Please retry.";
+            }
+            HttpStatus status = HttpStatus.valueOf(exception.getStatusCode().value());
+            return ResponseEntity.status(exception.getStatusCode()).body(Map.of(
+                    "status", status.value(),
+                    "error", status.getReasonPhrase(),
+                    "message", message,
+                    "detail", message,
+                    "path", "/api/v1/beneficiaries/resolve"));
+        }
     }
 
     @PostMapping
