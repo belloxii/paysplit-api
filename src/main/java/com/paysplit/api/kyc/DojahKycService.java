@@ -138,7 +138,6 @@ public class DojahKycService {
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported Dojah verification status.");
         }
         Boolean overallStatus = booleanValue(payload.path("status"));
-        Boolean amlStatus = booleanValue(payload.path("aml").path("status"));
         Boolean identityPassed = identityChecksPassed(payload.path("data"));
         Boolean livenessPassed = booleanValue(payload.path("data").path("selfie").path("status"));
         // Provider callbacks can be delayed or delivered out of order. Do not let an
@@ -154,7 +153,7 @@ public class DojahKycService {
             nextStatus = "NEEDS_REVIEW";
         }
         session.updateProviderSummary(providerStatus, idType, overallStatus,
-                amlStatus, identityPassed, livenessPassed);
+                identityPassed, livenessPassed);
 
         if (!session.getStatus().equals(nextStatus)) {
             session.updateStatus(nextStatus);
@@ -172,7 +171,6 @@ public class DojahKycService {
                             "providerStatus", providerStatus,
                             "idType", String.valueOf(idType),
                             "overallStatus", String.valueOf(overallStatus),
-                            "amlStatus", String.valueOf(amlStatus),
                             "identityChecksPassed", String.valueOf(identityPassed),
                             "livenessPassed", String.valueOf(livenessPassed)));
         }
@@ -262,11 +260,6 @@ public class DojahKycService {
      */
     private boolean passesAllChecks(JsonNode payload) {
         if (!payload.path("status").isBoolean() || !payload.path("status").asBoolean()) {
-            return false;
-        }
-
-        JsonNode aml = payload.path("aml");
-        if (!aml.isObject() || !aml.path("status").isBoolean() || !aml.path("status").asBoolean()) {
             return false;
         }
 
