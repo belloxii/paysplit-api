@@ -216,4 +216,31 @@ class AdminKycReviewServiceTest {
                 any(UUID.class), any(String.class), any(String.class), any(String.class));
     }
 
-}
+}\n
+    @Test
+    void allowsDemoApprovalWithFailedAmlOnlyWhenEnforcementIsDisabledAndAuditsBypass() {
+        session.updateProviderSummary("completed", "NIN", true, false, true, true);
+        session.recordIdentityWebhookMatch(true);
+        when(amlSettings.isEnabled()).thenReturn(false);
+
+        var result = service.decide("admin@paysplit.test", sessionId, "APPROVE",
+                "Demo-only approval for test flow.");
+
+        assertEquals("APPROVED", result.status());
+        verify(audit).record(eq(adminId), eq("KYC_SESSION"), eq(sessionId),
+                eq("ADMIN_KYC_REVIEW_APPROVED_DEMO_AML_BYPASS"), any(Map.class));
+    }
+
+    @Test
+    void demoAmlBypassDoesNotSkipIdentityOrLivenessChecks() {
+        session.updateProviderSummary("completed", "NIN", true, false, false, true);
+        session.recordIdentityWebhookMatch(true);
+        when(amlSettings.isEnabled()).thenReturn(false);
+
+        assertThrows(ResponseStatusException.class,
+                () -> service.decide("admin@paysplit.test", sessionId, "APPROVE",
+                        "Attempted demo approval without liveness."));
+        assertEquals("NEEDS_REVIEW", session.getStatus());
+    }
+
+
