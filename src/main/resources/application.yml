@@ -19,9 +19,15 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   flyway:
     enabled: true
     locations: classpath:db/migration
+  profile-photos:
+    directory: ${PROFILE_PHOTOS_DIRECTORY:./uploads/profile-photos}
   mail:
     host: ${MAIL_HOST:}
     port: ${MAIL_PORT:587}
