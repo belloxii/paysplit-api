@@ -24,6 +24,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final AuditEventService auditEvents;
     private final AccountActionService accountActions;
+    private final EmailDeliveryService emailDelivery;
 
     public AuthService(
             AppUserRepository users,
@@ -31,13 +32,15 @@ public class AuthService {
             AuthenticationManager authenticationManager,
             JwtService jwtService,
             AuditEventService auditEvents,
-            AccountActionService accountActions) {
+            AccountActionService accountActions,
+            EmailDeliveryService emailDelivery) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
         this.auditEvents = auditEvents;
         this.accountActions = accountActions;
+        this.emailDelivery = emailDelivery;
     }
 
     @Transactional
@@ -72,6 +75,10 @@ public class AuthService {
         }
         auditEvents.record(user.getId(), "USER", user.getId(), "USER_LOGIN",
                 Map.of("rememberMe", request.rememberMe()));
+        emailDelivery.send(user.getEmail(), "New sign-in to your PaySplit account",
+                "A successful sign-in to your PaySplit account was just detected.\n\n"
+                + "If this was you, no action is needed. If you do not recognise this activity, "
+                + "change your password immediately and contact PaySplit support.\n");
         return response((UserDetails) authentication.getPrincipal(), request.rememberMe());
     }
 
