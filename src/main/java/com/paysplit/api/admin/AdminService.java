@@ -235,7 +235,7 @@ public class AdminService {
                 latestKyc.getReferenceId(), latestKyc.getStatus(), latestKyc.getCompletedAt(),
                 latestKyc.getReviewedAt(), latestKyc.getReviewedBy(), latestKyc.getReviewReason(),
                 latestKyc.getProviderStatus(), latestKyc.getIdType(), latestKyc.getProviderOverallStatus(),
-                latestKyc.getAmlStatus(), latestKyc.getIdentityChecksPassed(),
+                latestKyc.getIdentityChecksPassed(),
                 latestKyc.getLivenessPassed());
         List<SplitRunSummary> splitRuns = recentDeposits.stream().map(deposit -> {
             AllocationRunEntity run = allocationRuns.findByDepositId(deposit.id()).orElse(null);
@@ -553,7 +553,7 @@ public class AdminService {
             Instant createdAt, long allocatedThisMonthMinor) {}
     public record KycReviewSummary(String referenceId, String status, Instant completedAt,
             Instant reviewedAt, UUID reviewedBy, String reviewReason, String providerStatus, String idType,
-            Boolean providerOverallStatus, Boolean amlStatus, Boolean identityChecksPassed,
+            Boolean providerOverallStatus, Boolean identityChecksPassed,
             Boolean livenessPassed) {}
     public record SplitRunSummary(UUID depositId, long salaryAmountMinor, long allocatedMinor,
             long remainingMinor, String status, Instant createdAt, List<AllocationSummary> allocations,
