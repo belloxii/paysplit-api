@@ -58,6 +58,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private Rule ruleFor(String path) {
+        if (path.equals("/api/v1/auth/email-verification/confirm-otp")) return new Rule("email-verification-otp", 5);
+        if (path.equals("/api/v1/auth/email-verification/request")) return new Rule("email-verification-resend", 3);
         if (path.startsWith("/api/v1/auth/")) return new Rule("auth", 10);
         if (path.startsWith("/api/v1/admin/")) return new Rule("admin", 60);
         if (path.startsWith("/api/v1/transfers") || path.startsWith("/api/v1/payments")
