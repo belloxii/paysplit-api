@@ -123,7 +123,6 @@ class DojahKycServiceTest {
                   "reference_id":"PSKYC-identity-mismatch",
                   "verification_status":"completed",
                   "status":true,
-                  "aml":{"status":true},
                   "id_type":"NIN",
                   "data":{
                     "nin":{"status":true},
@@ -158,7 +157,6 @@ class DojahKycServiceTest {
                   "reference_id":"PSKYC-identity-match",
                   "verification_status":"completed",
                   "status":true,
-                  "aml":{"status":true},
                   "id_type":"NIN",
                   "data":{
                     "nin":{"status":true},
@@ -272,7 +270,6 @@ class DojahKycServiceTest {
                   "reference_id":"PSKYC-bvn-match",
                   "verification_status":"completed",
                   "status":true,
-                  "aml":{"status":true},
                   "id_type":"BVN",
                   "verification_type":"BVN",
                   "data":{"bvn":{"status":true},"selfie":{"status":true},
