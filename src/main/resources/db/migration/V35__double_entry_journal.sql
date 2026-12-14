@@ -49,15 +49,15 @@ ON CONFLICT (account_code, currency) DO NOTHING;
 -- currency already present in wallet_account; NGN is the currently supported wallet currency.
 INSERT INTO ledger_account (id, account_code, name, account_type, currency, wallet_account_id, system_account)
 SELECT gen_random_uuid(), 'ASSET:FLUTTERWAVE_COLLECTION_CLEARING:' || currency,
-       'Flutterwave collection clearing', 'ASSET', currency, NULL, TRUE
+       'Flutterwave collection clearing', 'ASSET', currency, NULL::uuid, TRUE
 FROM (SELECT DISTINCT currency FROM wallet_account) currencies
 UNION ALL
 SELECT gen_random_uuid(), 'LIABILITY:FLUTTERWAVE_PAYOUTS_PAYABLE:' || currency,
-       'Flutterwave payouts payable', 'LIABILITY', currency, NULL, TRUE
+       'Flutterwave payouts payable', 'LIABILITY', currency, NULL::uuid, TRUE
 FROM (SELECT DISTINCT currency FROM wallet_account) currencies
 UNION ALL
 SELECT gen_random_uuid(), 'EQUITY:LEGACY_OPENING_BALANCE:' || currency,
-       'Legacy wallet opening-balance conversion', 'EQUITY', currency, NULL, TRUE
+       'Legacy wallet opening-balance conversion', 'EQUITY', currency, NULL::uuid, TRUE
 FROM (SELECT DISTINCT currency FROM wallet_account) currencies
 ON CONFLICT (account_code, currency) DO NOTHING;
 
