@@ -29,7 +29,6 @@ class AdminKycReviewServiceTest {
     private KycSessionRepository sessions;
     private AuditEventService audit;
     private NotificationService notifications;
-    private AmlEnforcementSettingsService amlSettings;
     private AdminKycReviewService service;
     private AppUser admin;
     private UUID adminId;
@@ -43,9 +42,7 @@ class AdminKycReviewServiceTest {
         sessions = mock(KycSessionRepository.class);
         audit = mock(AuditEventService.class);
         notifications = mock(NotificationService.class);
-        amlSettings = mock(AmlEnforcementSettingsService.class);
-        when(amlSettings.isEnabled()).thenReturn(true);
-        service = new AdminKycReviewService(users, sessions, audit, notifications, amlSettings);
+        service = new AdminKycReviewService(users, sessions, audit, notifications);
         admin = mock(AppUser.class);
         adminId = UUID.randomUUID();
         userId = UUID.randomUUID();
@@ -56,14 +53,14 @@ class AdminKycReviewServiceTest {
         session = new KycSessionEntity(userId, "PSKYC-review-test");
         sessionId = session.getId();
         session.updateStatus("NEEDS_REVIEW");
-        session.updateProviderSummary("completed", "NIN", true, true, true, true);
+        session.updateProviderSummary("completed", "NIN", true, null, true, true);
         session.recordIdentityWebhookMatch(true);
         when(sessions.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
     }
 
     @Test
     void approvesPendingReviewAndNotifiesUser() {
-        var result = service.decide("admin@paysplit.test", sessionId, "APPROVE", "AML alert manually cleared.");
+        var result = service.decide("admin@paysplit.test", sessionId, "APPROVE", "Identity review completed.");
 
         assertEquals("APPROVED", result.status());
         assertEquals(adminId, result.reviewedBy());
@@ -150,61 +147,6 @@ class AdminKycReviewServiceTest {
 
 
     @Test
-    void clearsExplicitAmlFailureOnlyAfterAllOtherChecksPassAndAuditsDecision() {
-        session.updateProviderSummary("completed", "NIN", true, false, true, true);
-        session.recordIdentityWebhookMatch(true);
-
-        var result = service.clearAmlAfterReview("admin@paysplit.test", sessionId,
-                "Reviewed screening details; confirmed false positive. Case COM-2026-104.");
-
-        assertEquals("CLEARED_AFTER_REVIEW", result.amlReviewStatus());
-        assertEquals(adminId, result.reviewedBy());
-        assertEquals(false, session.getAmlStatus(), "Original Dojah result must remain unchanged.");
-        verify(audit).record(eq(adminId), eq("KYC_SESSION"), eq(sessionId),
-                eq("ADMIN_KYC_AML_CLEARED_AFTER_REVIEW"), any(Map.class));
-    }
-
-    @Test
-    void refusesAmlClearanceWhenIdentityOrLivenessChecksHaveNotPassed() {
-        session.updateProviderSummary("completed", "NIN", true, false, false, true);
-        session.recordIdentityWebhookMatch(true);
-
-        assertThrows(ResponseStatusException.class,
-                () -> service.clearAmlAfterReview("admin@paysplit.test", sessionId,
-                        "Reviewed possible false positive."));
-        assertEquals(false, session.getAmlStatus());
-        verify(audit, never()).record(any(UUID.class), any(String.class), any(UUID.class),
-                any(String.class), any(Map.class));
-    }
-
-    @Test
-    void allowsApprovalAfterAmlIsClearedAndRetainsOriginalProviderResult() {
-        session.updateProviderSummary("completed", "NIN", true, false, true, true);
-        session.recordIdentityWebhookMatch(true);
-        service.clearAmlAfterReview("admin@paysplit.test", sessionId,
-                "Compliance review confirmed false positive. Case COM-2026-105.");
-
-        var result = service.decide("admin@paysplit.test", sessionId, "APPROVE",
-                "All mandatory checks passed; AML false positive formally resolved.");
-
-        assertEquals("APPROVED", result.status());
-        assertEquals(false, session.getAmlStatus());
-        verify(notifications).createTransactional(eq(userId), eq("KYC"),
-                eq("Identity verification approved"), any(String.class));
-    }
-
-    @Test
-    void refusesApprovalUntilFailedAmlIsClearedAfterReview() {
-        session.updateProviderSummary("completed", "NIN", true, false, true, true);
-        session.recordIdentityWebhookMatch(true);
-
-        assertThrows(ResponseStatusException.class,
-                () -> service.decide("admin@paysplit.test", sessionId, "APPROVE",
-                        "Approve without AML clearance."));
-        assertEquals("NEEDS_REVIEW", session.getStatus());
-    }
-
-    @Test
     void refusesManualApprovalWhenCapturedIdentityExplicitlyMismatchesDojah() {
         session.recordIdentityWebhookMatch(false);
 
@@ -219,30 +161,5 @@ class AdminKycReviewServiceTest {
     }
 
 
-    @Test
-    void allowsDemoApprovalWithFailedAmlOnlyWhenEnforcementIsDisabledAndAuditsBypass() {
-        session.updateProviderSummary("completed", "NIN", true, false, true, true);
-        session.recordIdentityWebhookMatch(true);
-        when(amlSettings.isEnabled()).thenReturn(false);
-
-        var result = service.decide("admin@paysplit.test", sessionId, "APPROVE",
-                "Demo-only approval for test flow.");
-
-        assertEquals("APPROVED", result.status());
-        verify(audit).record(eq(adminId), eq("KYC_SESSION"), eq(sessionId),
-                eq("ADMIN_KYC_REVIEW_APPROVED_DEMO_AML_BYPASS"), any(Map.class));
-    }
-
-    @Test
-    void demoAmlBypassDoesNotSkipIdentityOrLivenessChecks() {
-        session.updateProviderSummary("completed", "NIN", true, false, false, true);
-        session.recordIdentityWebhookMatch(true);
-        when(amlSettings.isEnabled()).thenReturn(false);
-
-        assertThrows(ResponseStatusException.class,
-                () -> service.decide("admin@paysplit.test", sessionId, "APPROVE",
-                        "Attempted demo approval without liveness."));
-        assertEquals("NEEDS_REVIEW", session.getStatus());
-    }
 
 }

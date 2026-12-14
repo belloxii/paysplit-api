@@ -24,11 +24,6 @@ public class KycSessionEntity {
     @Column(name = "provider_status", length = 40) private String providerStatus;
     @Column(name = "id_type", length = 20) private String idType;
     @Column(name = "provider_overall_status") private Boolean providerOverallStatus;
-    @Column(name = "aml_status") private Boolean amlStatus;
-    @Column(name = "aml_cleared_after_review", nullable = false) private boolean amlClearedAfterReview;
-    @Column(name = "aml_reviewed_by") private UUID amlReviewedBy;
-    @Column(name = "aml_reviewed_at") private Instant amlReviewedAt;
-    @Column(name = "aml_review_reason", length = 1000) private String amlReviewReason;
     @Column(name = "identity_checks_passed") private Boolean identityChecksPassed;
     @Column(name = "liveness_passed") private Boolean livenessPassed;
     @Column(name = "encrypted_nin", columnDefinition = "TEXT") private String encryptedNin;
@@ -53,12 +48,11 @@ public class KycSessionEntity {
         }
     }
     public void updateProviderSummary(String providerStatus, String idType, Boolean providerOverallStatus,
-            Boolean amlStatus, Boolean identityChecksPassed, Boolean livenessPassed) {
+            Boolean ignoredProviderField, Boolean identityChecksPassed, Boolean livenessPassed) {
         this.providerStatus = providerStatus == null ? null
                 : providerStatus.substring(0, Math.min(providerStatus.length(), 40));
         this.idType = idType == null ? null : idType.substring(0, Math.min(idType.length(), 20)).toUpperCase(java.util.Locale.ROOT);
         this.providerOverallStatus = providerOverallStatus;
-        this.amlStatus = amlStatus;
         this.identityChecksPassed = identityChecksPassed;
         this.livenessPassed = livenessPassed;
     }
@@ -89,19 +83,6 @@ public class KycSessionEntity {
     public boolean hasNinConsent() { return ninConsent; }
     public Boolean getNinMatchesDojah() { return ninMatchesDojah; }
     public boolean isNinCaptured() { return isIdentityCaptured(); }
-    public void recordAmlClearance(UUID reviewerId, String reason) {
-        if (!"NEEDS_REVIEW".equals(status)) throw new IllegalStateException("Only sessions awaiting manual review can have AML resolved.");
-        if (!Boolean.FALSE.equals(amlStatus)) throw new IllegalStateException("Only an explicit failed AML result can be cleared after review.");
-        if (amlClearedAfterReview) throw new IllegalStateException("AML has already been cleared after review.");
-        this.amlClearedAfterReview = true;
-        this.amlReviewedBy = reviewerId;
-        this.amlReviewedAt = Instant.now();
-        this.amlReviewReason = reason;
-    }
-    public boolean isAmlClearedAfterReview() { return amlClearedAfterReview; }
-    public UUID getAmlReviewedBy() { return amlReviewedBy; }
-    public Instant getAmlReviewedAt() { return amlReviewedAt; }
-    public String getAmlReviewReason() { return amlReviewReason; }
     public void recordAdminReview(UUID reviewerId, String decision, String reason) {
         if (!"NEEDS_REVIEW".equals(status)) throw new IllegalStateException("Only sessions awaiting manual review can be decided.");
         if (!"APPROVED".equals(decision) && !"REJECTED".equals(decision)) throw new IllegalArgumentException("Unsupported KYC review decision.");
@@ -133,7 +114,6 @@ public class KycSessionEntity {
     public String getProviderStatus() { return providerStatus; }
     public String getIdType() { return idType; }
     public Boolean getProviderOverallStatus() { return providerOverallStatus; }
-    public Boolean getAmlStatus() { return amlStatus; }
     public Boolean getIdentityChecksPassed() { return identityChecksPassed; }
     public Boolean getLivenessPassed() { return livenessPassed; }
 }
