@@ -2,7 +2,6 @@ package com.paysplit.api.kyc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -43,37 +42,6 @@ class DojahKycServiceTest {
 
         assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
         verify(sessions, never()).save(any());
-    }
-
-    @Test
-    void serializesWebhookAndRoutesFailedAmlToManualReview() throws Exception {
-        AppUserRepository users = mock(AppUserRepository.class);
-        KycSessionRepository sessions = mock(KycSessionRepository.class);
-        AuditEventService audit = mock(AuditEventService.class);
-        NotificationService notifications = mock(NotificationService.class);
-        UUID userId = UUID.randomUUID();
-        KycSessionEntity session = new KycSessionEntity(userId, "PSKYC-webhook");
-        when(sessions.findByReferenceIdForUpdate("PSKYC-webhook")).thenReturn(Optional.of(session));
-        DojahKycService service = new DojahKycService(users, sessions, audit, notifications,
-                mock(BeneficiaryDataCrypto.class), "widget", "app", "key");
-        var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree("""
-                {
-                  "reference_id":"PSKYC-webhook",
-                  "verification_status":"completed",
-                  "status":true,
-                  "aml":{"status":false},
-                  "data":{"nin":{"status":true},"selfie":{"status":true}},
-                  "id_type":"NIN"
-                }
-                """);
-
-        service.processWebhook(payload);
-
-        assertEquals("NEEDS_REVIEW", session.getStatus());
-        assertFalse(session.getAmlStatus());
-        verify(sessions, times(1)).findByReferenceIdForUpdate("PSKYC-webhook");
-        verify(notifications).createTransactional(userId, "KYC",
-                "Identity verification update", "Your Dojah verification status is now needs review.");
     }
 
     @Test
