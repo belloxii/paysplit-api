@@ -97,7 +97,7 @@ public class AdminKycReviewService {
             }
         }
 
-        boolean demoAmlBypass = normalizedDecision.equals("APPROVE") && !amlSettings.isEnabled()
+        boolean demoAmlBypass = normalizedDecision.equals("APPROVE") && !amlEnforcementEnabled
                 && !Boolean.TRUE.equals(session.getAmlStatus()) && !session.isAmlClearedAfterReview();
         String nextStatus = normalizedDecision.equals("APPROVE") ? "APPROVED" : "REJECTED";
         session.recordAdminReview(admin.getId(), nextStatus, normalizedReason);
