@@ -7,7 +7,6 @@ import com.paysplit.api.user.AppUserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import java.util.Locale;
@@ -24,22 +23,25 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
     private final AuditEventService auditEvents;
+    private final AccountActionService accountActions;
 
     public AuthService(
             AppUserRepository users,
             PasswordEncoder passwordEncoder,
             AuthenticationManager authenticationManager,
             JwtService jwtService,
-            AuditEventService auditEvents) {
+            AuditEventService auditEvents,
+            AccountActionService accountActions) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
         this.auditEvents = auditEvents;
+        this.accountActions = accountActions;
     }
 
     @Transactional
-    public AuthResponse register(RegisterRequest request) {
+    public RegistrationResponse register(RegisterRequest request) {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         if (users.existsByEmailIgnoreCase(email)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists.");
@@ -50,13 +52,12 @@ public class AuthService {
                 passwordEncoder.encode(request.password()),
                 request.fullName().trim()
         ));
+        // SMTP configuration is checked before the transaction commits. A signup
+        // must not appear successful when PaySplit cannot issue its verification link.
+        accountActions.requestVerification(saved.getEmail());
         auditEvents.record(saved.getId(), "USER", saved.getId(), "USER_REGISTERED",
-                Map.of("email", saved.getEmail()));
-        UserDetails principal = org.springframework.security.core.userdetails.User.withUsername(saved.getEmail())
-                .password(saved.getPasswordHash())
-                .roles("USER")
-                .build();
-        return response(principal);
+                Map.of("email", saved.getEmail(), "emailVerified", false));
+        return new RegistrationResponse("Account created. Check your email for a verification link.");
     }
 
     public AuthResponse login(LoginRequest request) {
@@ -65,13 +66,13 @@ public class AuthService {
                 new UsernamePasswordAuthenticationToken(email, request.password()));
         AppUser user = users.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        if (!user.isEmailVerified()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Verify your email address before signing in. Use the verification link we sent you or request a new one.");
+        }
         auditEvents.record(user.getId(), "USER", user.getId(), "USER_LOGIN",
                 Map.of("rememberMe", request.rememberMe()));
         return response((UserDetails) authentication.getPrincipal(), request.rememberMe());
-    }
-
-    private AuthResponse response(UserDetails principal) {
-        return response(principal, false);
     }
 
     private AuthResponse response(UserDetails principal, boolean rememberMe) {
