@@ -78,8 +78,16 @@ public class WalletJournalService {
 
     @Transactional(readOnly = true)
     public long balanceMinor(WalletAccountEntity wallet) {
-        LedgerAccountEntity account = accounts.findByWalletAccountId(wallet.getId())
-                .orElseThrow(() -> new IllegalStateException("Wallet account has no ledger mapping: " + wallet.getId()));
+        var account = accounts.findByWalletAccountId(wallet.getId());
+        if (account.isEmpty()) {
+            // Newly created empty savings wallets have no journal activity yet.
+            // A non-zero legacy projection without a mapping is corruption and must fail closed.
+            if (wallet.getBalanceMinor() != 0) {
+                throw new IllegalStateException("Wallet account has a non-zero balance but no ledger mapping: "
+                        + wallet.getId());
+            }
+            return 0L;
+        }
         return entries.calculateWalletLiabilityBalance(wallet.getId(), wallet.getCurrency());
     }
 
