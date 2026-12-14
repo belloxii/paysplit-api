@@ -56,11 +56,11 @@ public class AuthService {
                 request.fullName().trim()
         ));
         // SMTP configuration is checked before the transaction commits. A signup
-        // must not appear successful when PaySplit cannot issue its verification link.
+        // must not appear successful when PaySplit cannot issue its verification email.
         accountActions.requestVerification(saved.getEmail());
         auditEvents.record(saved.getId(), "USER", saved.getId(), "USER_REGISTERED",
                 Map.of("email", saved.getEmail(), "emailVerified", false));
-        return new RegistrationResponse("Account created. Check your email for a verification link.");
+        return new RegistrationResponse("Account created. Check your email for a six-digit verification code or use the alternative magic link.");
     }
 
     public AuthResponse login(LoginRequest request) {
@@ -71,7 +71,7 @@ public class AuthService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         if (!user.isEmailVerified()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Verify your email address before signing in. Use the verification link we sent you or request a new one.");
+                    "Verify your email before signing in. Enter the six-digit code or use the magic link we emailed you. You can request a new email if needed.");
         }
         auditEvents.record(user.getId(), "USER", user.getId(), "USER_LOGIN",
                 Map.of("rememberMe", request.rememberMe()));
