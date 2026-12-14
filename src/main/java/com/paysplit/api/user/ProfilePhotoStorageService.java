@@ -13,6 +13,9 @@ import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
+import java.util.Iterator;
 import javax.imageio.stream.ImageOutputStream;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -48,12 +51,29 @@ public class ProfilePhotoStorageService {
 
         try {
             byte[] original = upload.getBytes();
-            BufferedImage source = ImageIO.read(new ByteArrayInputStream(original));
-            if (source == null || source.getWidth() < 1 || source.getHeight() < 1
-                    || source.getWidth() > MAX_DIMENSION || source.getHeight() > MAX_DIMENSION
-                    || (long) source.getWidth() * source.getHeight() > 16_000_000L) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "The image is invalid or its dimensions are too large.");
+            BufferedImage source;
+            try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(original))) {
+                Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
+                if (!readers.hasNext()) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The uploaded file is not a valid image.");
+                }
+                ImageReader reader = readers.next();
+                try {
+                    reader.setInput(input, true, true);
+                    int width = reader.getWidth(0);
+                    int height = reader.getHeight(0);
+                    if (width < 1 || height < 1 || width > MAX_DIMENSION || height > MAX_DIMENSION
+                            || (long) width * height > 16_000_000L) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                                "The image is invalid or its dimensions are too large.");
+                    }
+                    source = reader.read(0);
+                } finally {
+                    reader.dispose();
+                }
+            }
+            if (source == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The uploaded file is not a valid image.");
             }
 
             BufferedImage square = centerCrop(source);
