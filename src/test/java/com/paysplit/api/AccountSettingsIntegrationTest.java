@@ -29,6 +29,35 @@ class AccountSettingsIntegrationTest {
     @MockBean AccountActionService accountActions;
 
     @Test
+    void registrationDoesNotIssueSessionAndLoginRequiresVerifiedEmail() throws Exception {
+        String email = "email-verification-" + UUID.randomUUID() + "@example.test";
+        MvcResult registration = mvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(
+                                new RegisterPayload("Verification Test", email, "very-secure-password"))))
+                .andExpect(status().isCreated()).andReturn();
+
+        JsonNode body = mapper.readTree(registration.getResponse().getContentAsString());
+        org.junit.jupiter.api.Assertions.assertTrue(body.hasNonNull("message"));
+        org.junit.jupiter.api.Assertions.assertFalse(body.has("accessToken"));
+
+        mvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new LoginPayload(email, "very-secure-password"))))
+                .andExpect(status().isForbidden());
+
+        var user = users.findByEmailIgnoreCase(email).orElseThrow();
+        user.markEmailVerified();
+        users.save(user);
+
+        mvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new LoginPayload(email, "very-secure-password"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty());
+    }
+
+    @Test
     void profileAndNotificationPreferencesArePrivateAndPersisted() throws Exception {
         String token = register("settings-" + UUID.randomUUID() + "@example.test");
         mvc.perform(put("/api/v1/profile").header("Authorization", bearer(token))
