@@ -351,6 +351,10 @@ class PaySplitWorkflowIntegrationTest {
         users.save(user);
 
         MvcResult login = mockMvc.perform(post("/api/v1/auth/login")
+                        .with(request -> {
+                            request.setRemoteAddr("127.0.0." + (Math.floorMod(UUID.randomUUID().hashCode(), 250) + 1));
+                            return request;
+                        })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoginPayload(email, "very-secure-password"))))
                 .andExpect(status().isOk()).andReturn();
