@@ -29,6 +29,7 @@ class AdminKycReviewServiceTest {
     private KycSessionRepository sessions;
     private AuditEventService audit;
     private NotificationService notifications;
+    private AmlEnforcementSettingsService amlSettings;
     private AdminKycReviewService service;
     private AppUser admin;
     private UUID adminId;
@@ -42,7 +43,7 @@ class AdminKycReviewServiceTest {
         sessions = mock(KycSessionRepository.class);
         audit = mock(AuditEventService.class);
         notifications = mock(NotificationService.class);
-        service = new AdminKycReviewService(users, sessions, audit, notifications);
+        amlSettings = mock(AmlEnforcementSettingsService.class);\n        when(amlSettings.isEnabled()).thenReturn(true);\n        service = new AdminKycReviewService(users, sessions, audit, notifications, amlSettings);
         admin = mock(AppUser.class);
         adminId = UUID.randomUUID();
         userId = UUID.randomUUID();
