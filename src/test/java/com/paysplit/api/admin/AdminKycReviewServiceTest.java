@@ -60,7 +60,7 @@ class AdminKycReviewServiceTest {
 
     @Test
     void approvesPendingReviewAndNotifiesUser() {
-        var result = service.decide("admin@paysplit.test", sessionId, "APPROVE", "AML alert manually cleared.");
+        var result = service.decide("admin@paysplit.test", sessionId, "APPROVE", "Identity review completed.");
 
         assertEquals("APPROVED", result.status());
         assertEquals(adminId, result.reviewedBy());
