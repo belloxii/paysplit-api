@@ -211,8 +211,6 @@ class WalletServiceTest {
         verify(accounts, org.mockito.Mockito.never()).findByUserIdAndName(any(), any());
     }
 
-}
-
 
     @Test
     void failedPayoutRefundIsRecordedInTheDoubleEntryJournal() {
@@ -243,3 +241,5 @@ class WalletServiceTest {
         assertEquals(2_500, wallet.getBalanceMinor());
         verify(journal).refundTransfer(transferId, wallet, 2_500);
     }
+
+}
