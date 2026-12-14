@@ -12,7 +12,7 @@ import java.util.UUID;
 public class NotificationPreferenceEntity {
     @Id @Column(name = "user_id") private UUID userId;
     @Column(name = "in_app_enabled", nullable = false) private boolean inAppEnabled = true;
-    @Column(name = "email_enabled", nullable = false) private boolean emailEnabled;
+    @Column(name = "email_enabled", nullable = false) private boolean emailEnabled = true;
     @Column(name = "sms_enabled", nullable = false) private boolean smsEnabled;
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
     protected NotificationPreferenceEntity() {}
