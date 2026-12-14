@@ -157,5 +157,4 @@ public class AdminKycReviewService {
             UUID reviewedBy, Instant reviewedAt, String reason) {}
     public record RevocationResult(UUID sessionId, UUID userId, String status,
             UUID revokedBy, Instant revokedAt, String reason) {}
-            UUID reviewedBy, Instant reviewedAt, String reason) {}
 }
