@@ -153,4 +153,6 @@ public class AdminKycReviewService {
             long totalElements, int totalPages) {}
     public record ReviewDecision(UUID sessionId, UUID userId, String status,
             UUID reviewedBy, Instant reviewedAt, String reason) {}
+    public record RevocationResult(UUID sessionId, UUID userId, String status,
+            UUID revokedBy, Instant revokedAt, String reason) {}
 }
