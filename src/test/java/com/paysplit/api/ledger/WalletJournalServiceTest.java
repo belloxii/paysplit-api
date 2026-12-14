@@ -104,6 +104,26 @@ class WalletJournalServiceTest {
         verify(entries).calculateWalletLiabilityBalance(wallet.getId(), "NGN");
     }
 
+    @Test
+    void newEmptySavingsWalletWithoutJournalMappingHasZeroBalance() {
+        WalletAccountEntity wallet = new WalletAccountEntity(UUID.randomUUID(), "Emergency savings", "SAVINGS");
+        when(accounts.findByWalletAccountId(wallet.getId())).thenReturn(Optional.empty());
+
+        assertEquals(0L, service.balanceMinor(wallet));
+        org.mockito.Mockito.verifyNoInteractions(entries);
+    }
+
+    @Test
+    void nonZeroWalletWithoutJournalMappingFailsClosed() {
+        WalletAccountEntity wallet = new WalletAccountEntity(UUID.randomUUID(), "Legacy savings", "SAVINGS");
+        wallet.credit(500L);
+        when(accounts.findByWalletAccountId(wallet.getId())).thenReturn(Optional.empty());
+
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> service.balanceMinor(wallet));
+        org.mockito.Mockito.verifyNoInteractions(entries);
+    }
+
     private LedgerAccountEntity ledgerAccount(UUID id, String code) {
         return new LedgerAccountEntity(id, code, code, "LIABILITY", "NGN", null, false);
     }
