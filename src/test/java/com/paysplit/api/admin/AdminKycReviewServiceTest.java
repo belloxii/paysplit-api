@@ -53,6 +53,8 @@ class AdminKycReviewServiceTest {
         session = new KycSessionEntity(userId, "PSKYC-review-test");
         sessionId = session.getId();
         session.updateStatus("NEEDS_REVIEW");
+        session.updateProviderSummary("completed", "NIN", true, true, true, true);
+        session.recordIdentityWebhookMatch(true);
         when(sessions.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
     }
 
@@ -143,6 +145,45 @@ class AdminKycReviewServiceTest {
         assertEquals(Boolean.FALSE, page.content().get(0).identityMatchesDojah());
     }
 
+
+    @Test
+    void clearsExplicitAmlFailureOnlyAfterAllOtherChecksPassAndAuditsDecision() {
+        session.updateProviderSummary("completed", "NIN", true, false, true, true);
+        session.recordIdentityWebhookMatch(true);
+
+        var result = service.clearAmlAfterReview("admin@paysplit.test", sessionId,
+                "Reviewed screening details; confirmed false positive. Case COM-2026-104.");
+
+        assertEquals("CLEARED_AFTER_REVIEW", result.amlReviewStatus());
+        assertEquals(adminId, result.reviewedBy());
+        assertEquals(false, session.getAmlStatus(), "Original Dojah result must remain unchanged.");
+        verify(audit).record(eq(adminId), eq("KYC_SESSION"), eq(sessionId),
+                eq("ADMIN_KYC_AML_CLEARED_AFTER_REVIEW"), any(Map.class));
+    }
+
+    @Test
+    void refusesAmlClearanceWhenIdentityOrLivenessChecksHaveNotPassed() {
+        session.updateProviderSummary("completed", "NIN", true, false, false, true);
+        session.recordIdentityWebhookMatch(true);
+
+        assertThrows(ResponseStatusException.class,
+                () -> service.clearAmlAfterReview("admin@paysplit.test", sessionId,
+                        "Reviewed possible false positive."));
+        assertEquals(false, session.getAmlStatus());
+        verify(audit, never()).record(any(UUID.class), any(String.class), any(UUID.class),
+                any(String.class), any(Map.class));
+    }
+
+    @Test
+    void refusesApprovalUntilFailedAmlIsClearedAfterReview() {
+        session.updateProviderSummary("completed", "NIN", true, false, true, true);
+        session.recordIdentityWebhookMatch(true);
+
+        assertThrows(ResponseStatusException.class,
+                () -> service.decide("admin@paysplit.test", sessionId, "APPROVE",
+                        "Approve without AML clearance."));
+        assertEquals("NEEDS_REVIEW", session.getStatus());
+    }
 
     @Test
     void refusesManualApprovalWhenCapturedIdentityExplicitlyMismatchesDojah() {
