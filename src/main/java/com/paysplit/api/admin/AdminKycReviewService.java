@@ -97,7 +97,9 @@ public class AdminKycReviewService {
             }
         }
 
-        boolean demoAmlBypass = normalizedDecision.equals("APPROVE") && !amlSettings.isEnabled()\n                && !Boolean.TRUE.equals(session.getAmlStatus()) && !session.isAmlClearedAfterReview();\n        String nextStatus = normalizedDecision.equals("APPROVE") ? "APPROVED" : "REJECTED";
+        boolean demoAmlBypass = normalizedDecision.equals("APPROVE") && !amlSettings.isEnabled()
+                && !Boolean.TRUE.equals(session.getAmlStatus()) && !session.isAmlClearedAfterReview();
+        String nextStatus = normalizedDecision.equals("APPROVE") ? "APPROVED" : "REJECTED";
         session.recordAdminReview(admin.getId(), nextStatus, normalizedReason);
         audit.record(admin.getId(), "KYC_SESSION", session.getId(),
                 demoAmlBypass ? "ADMIN_KYC_REVIEW_APPROVED_DEMO_AML_BYPASS" : "ADMIN_KYC_REVIEW_DECIDED",
