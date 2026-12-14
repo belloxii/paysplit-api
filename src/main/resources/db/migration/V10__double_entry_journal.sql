@@ -45,12 +45,20 @@ SELECT gen_random_uuid(), 'WALLET:' || id::text, name || ' wallet', 'LIABILITY',
 FROM wallet_account
 ON CONFLICT (account_code, currency) DO NOTHING;
 
--- System control accounts. The legacy conversion account is an explicit opening-balance bridge.
+-- System control accounts. Seed one currency-specific control account for every
+-- currency already present in wallet_account; NGN is the currently supported wallet currency.
 INSERT INTO ledger_account (id, account_code, name, account_type, currency, wallet_account_id, system_account)
-VALUES
-    (gen_random_uuid(), 'ASSET:FLUTTERWAVE_COLLECTION_CLEARING:NGN', 'Flutterwave collection clearing', 'ASSET', 'NGN', NULL, TRUE),
-    (gen_random_uuid(), 'ASSET:FLUTTERWAVE_PAYOUT_CLEARING:NGN', 'Flutterwave payout clearing', 'ASSET', 'NGN', NULL, TRUE),
-    (gen_random_uuid(), 'EQUITY:LEGACY_OPENING_BALANCE:NGN', 'Legacy wallet opening-balance conversion', 'EQUITY', 'NGN', NULL, TRUE)
+SELECT gen_random_uuid(), 'ASSET:FLUTTERWAVE_COLLECTION_CLEARING:' || currency,
+       'Flutterwave collection clearing', 'ASSET', currency, NULL, TRUE
+FROM (SELECT DISTINCT currency FROM wallet_account) currencies
+UNION ALL
+SELECT gen_random_uuid(), 'LIABILITY:FLUTTERWAVE_PAYOUTS_PAYABLE:' || currency,
+       'Flutterwave payouts payable', 'LIABILITY', currency, NULL, TRUE
+FROM (SELECT DISTINCT currency FROM wallet_account) currencies
+UNION ALL
+SELECT gen_random_uuid(), 'EQUITY:LEGACY_OPENING_BALANCE:' || currency,
+       'Legacy wallet opening-balance conversion', 'EQUITY', currency, NULL, TRUE
+FROM (SELECT DISTINCT currency FROM wallet_account) currencies
 ON CONFLICT (account_code, currency) DO NOTHING;
 
 -- Convert each existing positive customer wallet balance into a balanced opening journal.
@@ -61,7 +69,7 @@ WITH opening AS (
            ea.id AS equity_account_id
     FROM wallet_account wa
     JOIN ledger_account la ON la.wallet_account_id = wa.id
-    JOIN ledger_account ea ON ea.account_code = 'EQUITY:LEGACY_OPENING_BALANCE:NGN'
+    JOIN ledger_account ea ON ea.account_code = 'EQUITY:LEGACY_OPENING_BALANCE:' || wa.currency
                            AND ea.currency = wa.currency
     WHERE wa.balance_minor > 0
 ), headers AS (
@@ -160,9 +168,12 @@ BEGIN
             RAISE EXCEPTION 'Entries in posted journals are immutable' USING ERRCODE = '55000';
         END IF;
     END IF;
-    RETURN COALESCE(NEW, OLD);
+    IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+    END IF;
+    RETURN NEW;
 END;
-$$;
+$;
 
 CREATE TRIGGER trg_protect_posted_journal
 BEFORE UPDATE OR DELETE ON journal_transaction
