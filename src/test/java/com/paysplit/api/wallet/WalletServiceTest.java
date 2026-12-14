@@ -231,11 +231,14 @@ class WalletServiceTest {
         UUID transferId = UUID.randomUUID();
         WalletAccountEntity wallet = new WalletAccountEntity(userId, "Available", "AVAILABLE");
         when(accounts.findByIdAndUserId(walletId, userId)).thenReturn(Optional.of(wallet));
+        when(ledger.existsByIdempotencyKey("transfer:" + transferId + ":refund"))
+                .thenReturn(false, true);
         when(ledger.save(any())).thenAnswer(call -> call.getArgument(0));
 
         WalletService service = new WalletService(users, accounts, ledger, audit, rules, calculator,
                 manualRuns, manualEntries, allocationRuns, allocationEntries, kycSessions, journal);
 
+        service.refundTransfer(userId, walletId, transferId, 2_500);
         service.refundTransfer(userId, walletId, transferId, 2_500);
 
         assertEquals(2_500, wallet.getBalanceMinor());

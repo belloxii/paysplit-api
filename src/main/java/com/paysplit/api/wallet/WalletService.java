@@ -80,6 +80,7 @@ public class WalletService {
     @Transactional
     public void postVerifiedDeposit(UUID userId, DepositEntity deposit,
             AllocationRunEntity run, List<AllocationEntryEntity> allocations) {
+        if (ledger.existsByIdempotencyKey("deposit:" + deposit.getId() + ":available-credit")) return;
         WalletAccountEntity available = account(userId, "Available", "AVAILABLE");
         available.credit(deposit.getAmountMinor());
         ledger.save(new WalletLedgerEntryEntity(userId, available.getId(), "CREDIT",
@@ -155,6 +156,7 @@ public class WalletService {
     @Transactional
     public void reserveTransfer(UUID userId, UUID walletAccountId, UUID transferId,
             long amountMinor, boolean allocationPayout) {
+        if (ledger.existsByIdempotencyKey("transfer:" + transferId + ":reserve")) return;
         WalletAccountEntity account = accounts.findByIdAndUserId(walletAccountId, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Wallet account not found."));
         boolean payoutHold = "PAYOUT_HOLD".equalsIgnoreCase(account.getType());
@@ -180,6 +182,7 @@ public class WalletService {
 
     @Transactional
     public void refundTransfer(UUID userId, UUID walletAccountId, UUID transferId, long amountMinor) {
+        if (ledger.existsByIdempotencyKey("transfer:" + transferId + ":refund")) return;
         WalletAccountEntity source = accounts.findByIdAndUserId(walletAccountId, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Wallet account not found."));
         WalletAccountEntity refundTarget = "PAYOUT_HOLD".equalsIgnoreCase(source.getType())
