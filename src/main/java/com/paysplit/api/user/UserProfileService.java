@@ -55,8 +55,6 @@ public class UserProfileService {
         String previous = user.getProfilePhotoFilename();
         String saved = photos.store(file);
         user.updateProfilePhoto(saved);
-        audit.record(user.getId(), "USER", user.getId(), "PROFILE_PHOTO_UPDATED",
-                Map.of("format", "JPEG", "dimensions", "256x256"));
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
@@ -67,6 +65,8 @@ public class UserProfileService {
                 }
             }
         });
+        audit.record(user.getId(), "USER", user.getId(), "PROFILE_PHOTO_UPDATED",
+                Map.of("format", "JPEG", "dimensions", "256x256"));
         return UserProfileResponse.from(user);
     }
 
