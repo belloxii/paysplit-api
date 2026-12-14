@@ -43,7 +43,9 @@ class AdminKycReviewServiceTest {
         sessions = mock(KycSessionRepository.class);
         audit = mock(AuditEventService.class);
         notifications = mock(NotificationService.class);
-        amlSettings = mock(AmlEnforcementSettingsService.class);\n        when(amlSettings.isEnabled()).thenReturn(true);\n        service = new AdminKycReviewService(users, sessions, audit, notifications, amlSettings);
+        amlSettings = mock(AmlEnforcementSettingsService.class);
+        when(amlSettings.isEnabled()).thenReturn(true);
+        service = new AdminKycReviewService(users, sessions, audit, notifications, amlSettings);
         admin = mock(AppUser.class);
         adminId = UUID.randomUUID();
         userId = UUID.randomUUID();
@@ -216,7 +218,7 @@ class AdminKycReviewServiceTest {
                 any(UUID.class), any(String.class), any(String.class), any(String.class));
     }
 
-}\n
+
     @Test
     void allowsDemoApprovalWithFailedAmlOnlyWhenEnforcementIsDisabledAndAuditsBypass() {
         session.updateProviderSummary("completed", "NIN", true, false, true, true);
@@ -243,4 +245,4 @@ class AdminKycReviewServiceTest {
         assertEquals("NEEDS_REVIEW", session.getStatus());
     }
 
-
+}
