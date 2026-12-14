@@ -67,10 +67,15 @@ public class BeneficiaryService {
                 });
             }
             return result;
-        } catch (RestClientException exception) {
-            log.warn("Flutterwave bank-list request failed with HTTP status {}.", exception.getStatusCode().value());
+        } catch (HttpStatusCodeException exception) {
+            int providerStatus = exception.getStatusCode().value();
+            log.warn("Flutterwave bank-list request failed with HTTP status {}.", providerStatus);
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "Flutterwave could not provide the Nigerian bank list. Check the backend Flutterwave environment and retry.", exception);
+                    "Flutterwave could not provide the Nigerian bank list (provider HTTP " + providerStatus + "). Retry shortly.", exception);
+        } catch (RestClientException exception) {
+            log.warn("Flutterwave bank-list request could not be completed.", exception);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "PaySplit could not retrieve Nigerian bank details from Flutterwave. Check the backend network and retry.", exception);
         }
     }
 
