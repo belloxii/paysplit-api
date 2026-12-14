@@ -98,6 +98,36 @@ class AdminKycReviewServiceTest {
     }
 
     @Test
+    void revokesLatestApprovedKycAndAuditsAndNotifiesUser() {
+        session.recordAdminReview(adminId, "APPROVED", "Identity verified.");
+        when(users.existsById(userId)).thenReturn(true);
+        when(sessions.findFirstByUserIdOrderByCreatedAtDesc(userId)).thenReturn(Optional.of(session));
+        when(sessions.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
+
+        var result = service.revokeApproval("admin@paysplit.test", userId, "Compliance review found new adverse information.");
+
+        assertEquals("REVOKED", result.status());
+        assertEquals(adminId, result.revokedBy());
+        assertEquals("Compliance review found new adverse information.", result.reason());
+        verify(audit).record(eq(adminId), eq("KYC_SESSION"), eq(sessionId),
+                eq("ADMIN_KYC_APPROVAL_REVOKED"), any(Map.class));
+        verify(notifications).createTransactional(eq(userId), eq("KYC"),
+                eq("Identity verification approval revoked"), any(String.class));
+    }
+
+    @Test
+    void refusesToRevokeNonApprovedLatestKyc() {
+        when(users.existsById(userId)).thenReturn(true);
+        when(sessions.findFirstByUserIdOrderByCreatedAtDesc(userId)).thenReturn(Optional.of(session));
+        when(sessions.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
+
+        assertThrows(ResponseStatusException.class,
+                () -> service.revokeApproval("admin@paysplit.test", userId, "Reason."));
+        verify(notifications, never()).createTransactional(
+                any(UUID.class), any(String.class), any(String.class), any(String.class));
+    }
+
+    @Test
     void reviewQueueExposesOnlyBooleanIdentityMatchEvidence() {
         AppUser target = mock(AppUser.class);
         when(target.getId()).thenReturn(userId);

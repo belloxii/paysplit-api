@@ -102,6 +102,40 @@ public class AdminKycReviewService {
                 admin.getId(), session.getReviewedAt(), session.getReviewReason());
     }
 
+    @Transactional
+    public RevocationResult revokeApproval(String adminEmail, UUID userId, String reason) {
+        AppUser admin = requireAdmin(adminEmail);
+        String normalizedReason = reason == null ? "" : reason.trim();
+        if (normalizedReason.isBlank() || normalizedReason.length() > 1000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "A revocation reason between 1 and 1000 characters is required.");
+        }
+        if (!users.existsById(userId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found.");
+        }
+        KycSessionEntity latest = sessions.findFirstByUserIdOrderByCreatedAtDesc(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "This user has no KYC approval to revoke."));
+        KycSessionEntity session = sessions.findByIdForUpdate(latest.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "KYC session not found."));
+        if (!"APPROVED".equals(session.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Only the user's latest approved KYC session can be revoked.");
+        }
+
+        session.revokeApproval(admin.getId(), normalizedReason);
+        audit.record(admin.getId(), "KYC_SESSION", session.getId(), "ADMIN_KYC_APPROVAL_REVOKED",
+                Map.of("targetUserId", userId.toString(),
+                        "referenceId", session.getReferenceId(), "reason", normalizedReason));
+        notifications.createTransactional(userId, "KYC", "Identity verification approval revoked",
+                "Your PaySplit identity verification approval has been revoked by an administrator. "
+                        + "Reason: " + normalizedReason
+                        + " You must complete identity verification again before using restricted financial features.");
+
+        return new RevocationResult(session.getId(), userId, session.getStatus(),
+                admin.getId(), session.getReviewedAt(), session.getReviewReason());
+    }
+
     private AppUser requireAdmin(String email) {
         AppUser admin = users.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
@@ -119,4 +153,6 @@ public class AdminKycReviewService {
             long totalElements, int totalPages) {}
     public record ReviewDecision(UUID sessionId, UUID userId, String status,
             UUID reviewedBy, Instant reviewedAt, String reason) {}
+    public record RevocationResult(UUID sessionId, UUID userId, String status,
+            UUID revokedBy, Instant revokedAt, String reason) {}
 }

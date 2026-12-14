@@ -52,6 +52,17 @@ public class AdminController {
         return kycReviews.decide(principal.getUsername(), sessionId, request.decision(), request.reason());
     }
 
+    @PostMapping("/users/{userId}/kyc/revoke")
+    @ResponseStatus(HttpStatus.OK)
+    public AdminKycReviewService.RevocationResult revokeKycApproval(
+            @AuthenticationPrincipal UserDetails principal,
+            @PathVariable UUID userId,
+            @Valid @RequestBody KycRevocationRequest request) {
+        return kycReviews.revokeApproval(principal.getUsername(), userId, request.reason());
+    }
+
+    public record KycRevocationRequest(@NotBlank @Size(max = 1000) String reason) {}
+
     public record KycReviewDecisionRequest(
             @NotBlank @Pattern(regexp = "(?i)^(APPROVE|REJECT)$") String decision,
             @NotBlank @Size(max = 1000) String reason) {}
