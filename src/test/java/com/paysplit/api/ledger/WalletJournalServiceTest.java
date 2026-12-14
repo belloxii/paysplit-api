@@ -31,7 +31,6 @@ class WalletJournalServiceTest {
 
     @Test
     void verifiedFlutterwaveDepositDebitsCollectionAssetAndCreditsWalletLiability() {
-        UUID walletId = UUID.randomUUID();
         UUID clearingId = UUID.randomUUID();
         UUID walletLedgerId = UUID.randomUUID();
         WalletAccountEntity wallet = new WalletAccountEntity(UUID.randomUUID(), "Available", "AVAILABLE");
@@ -67,7 +66,6 @@ class WalletJournalServiceTest {
         UUID payableId = UUID.randomUUID();
         UUID payoutClearingId = UUID.randomUUID();
         WalletAccountEntity wallet = new WalletAccountEntity(UUID.randomUUID(), "Available", "AVAILABLE");
-        when(accounts.findByWalletAccountId(walletId)).thenReturn(Optional.of(ledgerAccount(walletLedgerId, "WALLET")));
         when(accounts.findByWalletAccountId(wallet.getId())).thenReturn(Optional.of(ledgerAccount(walletLedgerId, "WALLET")));
         when(accounts.findByAccountCodeAndCurrency("LIABILITY:FLUTTERWAVE_PAYOUTS_PAYABLE", "NGN"))
                 .thenReturn(Optional.of(ledgerAccount(payableId, "PAYABLE")));
