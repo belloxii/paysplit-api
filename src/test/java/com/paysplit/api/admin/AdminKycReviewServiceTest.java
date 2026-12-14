@@ -64,7 +64,7 @@ class AdminKycReviewServiceTest {
 
         assertEquals("APPROVED", result.status());
         assertEquals(adminId, result.reviewedBy());
-        assertEquals("AML alert manually cleared.", result.reason());
+        assertEquals("Identity review completed.", result.reason());
         verify(audit).record(eq(adminId), eq("KYC_SESSION"), eq(sessionId),
                 eq("ADMIN_KYC_REVIEW_DECIDED"), any(Map.class));
         verify(notifications).createTransactional(eq(userId), eq("KYC"),
