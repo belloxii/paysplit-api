@@ -53,7 +53,7 @@ class AdminKycReviewServiceTest {
         session = new KycSessionEntity(userId, "PSKYC-review-test");
         sessionId = session.getId();
         session.updateStatus("NEEDS_REVIEW");
-        session.updateProviderSummary("completed", "NIN", true, null, true, true);
+        session.updateProviderSummary("completed", "NIN", true, true, true);
         session.recordIdentityWebhookMatch(true);
         when(sessions.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
     }
