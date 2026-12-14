@@ -48,7 +48,7 @@ public class KycSessionEntity {
         }
     }
     public void updateProviderSummary(String providerStatus, String idType, Boolean providerOverallStatus,
-            Boolean amlStatus, Boolean identityChecksPassed, Boolean livenessPassed) {
+            Boolean ignoredProviderField, Boolean identityChecksPassed, Boolean livenessPassed) {
         this.providerStatus = providerStatus == null ? null
                 : providerStatus.substring(0, Math.min(providerStatus.length(), 40));
         this.idType = idType == null ? null : idType.substring(0, Math.min(idType.length(), 20)).toUpperCase(java.util.Locale.ROOT);
