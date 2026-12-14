@@ -101,7 +101,7 @@ public class UserDataExportService {
         KycExport verification = kyc.findFirstByUserIdOrderByCreatedAtDesc(user.getId())
                 .map(item -> new KycExport(item.getReferenceId(), item.getStatus(), item.getCreatedAt(),
                         item.getCompletedAt(), item.getReviewedAt(), item.getReviewedBy(), item.getReviewReason(), item.getProviderStatus(), item.getIdType(),
-                        item.getProviderOverallStatus(), item.getAmlStatus(), item.getIdentityChecksPassed(),
+                        item.getProviderOverallStatus(), item.getIdentityChecksPassed(),
                         item.getLivenessPassed())).orElse(null);
 
         audit.record(user.getId(), "USER", user.getId(), "USER_DATA_EXPORTED",
@@ -123,7 +123,7 @@ public class UserDataExportService {
             String countryCode, String currency, String employerName, boolean emailVerified, Instant createdAt) {}
     public record KycExport(String referenceId, String status, Instant createdAt, Instant completedAt,
             Instant reviewedAt, UUID reviewedBy, String reviewReason, String providerStatus, String idType, Boolean providerOverallStatus,
-            Boolean amlStatus, Boolean identityChecksPassed, Boolean livenessPassed) {}
+            Boolean identityChecksPassed, Boolean livenessPassed) {}
     public record SalaryExport(String frequency, java.time.LocalDate nextPayDate,
             Long expectedAmountMinor, boolean active, String notes, Instant createdAt, Instant updatedAt) {}
     public record SalaryAccountExport(String bankName, String accountNumber, String accountType, String status, String providerReference) {}
