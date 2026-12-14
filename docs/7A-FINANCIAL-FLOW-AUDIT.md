@@ -1,7 +1,7 @@
 # 7A — Financial-flow audit and double-entry ledger implementation specification
 
 **Baseline:** `belloxii/paysplit-api` `main`, inspected 14 December 2026  
-**Status:** Audit/specification only. No production financial behaviour or schema is changed by this document.
+**Status:** Code audit completed for the current deposit, payment verification, transfer, allocation-payout dispatch, salary-cycle and wallet paths. A journal foundation and additive migration have been added on the 7A branch. The existing payment and wallet services are not yet switched to journal posting; this is deliberately an expand-only first step.
 
 ## Executive finding
 
@@ -197,6 +197,44 @@ Test both unit and PostgreSQL-backed integration cases, including concurrent dup
 - It does not make a provider redirect or an HTTP 200 webhook response equivalent to verified financial settlement.
 - It does not merge this work to `main`; implementation should be delivered through a reviewed pull request.
 
-## Audit coverage note
+## 7A implementation added on the working branch
 
-This first pass directly inspected the wallet account entity/repository, wallet activity entity/repository, initial wallet schema migration, wallet controller, and the deposit/allocation/transfer reservation/refund/manual-allocation methods in `WalletService`, plus the backend README. Before coding the journal conversion, the remaining deposit/payment webhook, transfer/payout dispatcher, salary-cycle, statement, and test paths must be read end-to-end and added to the event map. The implementation must not be considered production-ready until those paths and the migration rehearsal are complete.
+The branch now contains an additive journal foundation:
+
+- `V10__double_entry_journal.sql` creates ledger accounts, journal transactions and journal entries.
+- Existing wallet accounts are mapped to liability sub-accounts.
+- Existing positive wallet balances are imported as explicit opening-balance journals against a currency-specific legacy conversion equity account. Existing `wallet_account.balance_minor` values and `wallet_ledger_entry` history are not modified.
+- PostgreSQL deferred constraint triggers validate that every posted journal has at least two lines, equal debit and credit totals, and no currency mismatch.
+- Database triggers prevent updates/deletes to posted journals and changes to entries belonging to posted journals.
+- `JournalPostingService` validates balanced postings, validates account currency, fingerprints payloads for idempotency, and creates the header, entries and POSTED transition in one transaction.
+- Unit tests cover unbalanced and one-line rejection, successful posting and idempotent replay.
+
+### Remaining service integration boundary
+
+This foundation is intentionally not yet authoritative for live balances. The existing services still update `wallet_account.balance_minor` and write `wallet_ledger_entry`; they do not yet call `JournalPostingService`. Do not enable a production cutover or treat the journal balances as complete until the event paths below are migrated and parity-tested.
+
+## 8. Remaining integration map from the completed flow review
+
+| Path | Existing safeguard / behaviour | Required journal integration |
+|---|---|---|
+| `FlutterwavePaymentService.verify` | Locks payment intent with `findByIdForUpdate`; checks provider reference, currency, amount and successful provider status before recording deposit; browser return and webhook converge on same verification path | Post collection clearing ↔ Available liability exactly once within the same transaction as deposit/allocation recording |
+| Static virtual-account webhook | Re-verifies provider transaction and derives a unique deposit reference from Flutterwave transaction ID | Journal idempotency key must use the verified provider transaction identity; retain provider verification |
+| `FlutterwaveWebhookController` | Validates webhook signature and delegates charge/transfer events to provider verification; webhook HTTP success is not itself proof of a successful payment | Keep signature + server-side verification; journal only after verified outcome |
+| `FlutterwaveTransferService.createInternal` | Persists transfer, reserves wallet funds, sends provider request; duplicate/ambiguous provider responses remain pending review and are not refunded | Reservation journal must move customer liability to payout payable; do not release ambiguous reservations |
+| `FlutterwaveTransferService.verifyWebhook` | Pessimistically locks transfer by reference; verifies provider ID/reference/currency/amount; terminal statuses short-circuit; failed outcomes refund | Success clears payout payable; verified failure reverses reservation once; keep the transfer lock and unique journal keys |
+| `AllocationPayoutDispatcher` | Claims pending allocation entries, checks user/beneficiary and KYC state, retries transient failures | Move Pending payouts liability to payout payable at actual dispatch; do not double-reserve on retry |
+| `SalaryCycleService.runNow` | Locks active salary schedule and uses cycle idempotency key; manual allocation has its own idempotency key | No separate journal for schedule bookkeeping; all monetary effects must come from the allocation journals |
+| `DepositService` | Idempotently records verified deposits and allocation runs; calls `WalletService.postVerifiedDeposit` in the same transaction | Deposit and each allocation need stable, independently replay-safe journal identities |
+| Wallet statements/admin views | Currently use legacy wallet activity and account balance projection | Read posted journals or a rebuildable projection after parity is proven |
+
+### Migration and release gates
+
+1. Run V10 against a disposable PostgreSQL database using the exact production schema/version and confirm Flyway succeeds.
+2. Reconcile every existing wallet: legacy stored balance versus legacy activity-derived balance. Produce an exception report before approving any opening balance.
+3. Verify opening journals equal the captured wallet balances and all journals balance by currency.
+4. Implement and test live posting for deposits, internal allocations, payout holds, manual transfers, payout completion and refunds.
+5. Add PostgreSQL integration tests for duplicate webhook/browser-return races, duplicate transfer failure callbacks, concurrent spending and journal immutability.
+6. Run journal-versus-wallet parity reports over representative production data; resolve all exceptions before switching reads.
+7. Keep legacy balances and activity during the rollback window. Do not drop or overwrite them in this phase.
+
+The new foundation is a starting point for 7.1, not evidence that the double-entry ledger rollout is complete or safe to enable in production.
