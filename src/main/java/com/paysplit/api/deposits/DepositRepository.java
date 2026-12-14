@@ -45,8 +45,8 @@ public interface DepositRepository extends JpaRepository<DepositEntity, UUID> {
               and (:query is null or :query = ''
                    or lower(d.source) like lower(concat('%', :query, '%'))
                    or lower(coalesce(d.externalReference, '')) like lower(concat('%', :query, '%')))
-              and (:from is null or d.receivedAt >= :from)
-              and (:to is null or d.receivedAt < :to)
+              and (cast(:from as java.time.Instant) is null or d.receivedAt >= :from)
+              and (cast(:to as java.time.Instant) is null or d.receivedAt < :to)
             order by d.receivedAt desc
             """)
     Page<DepositEntity> searchUserDeposits(@Param("userId") UUID userId,
@@ -63,8 +63,8 @@ public interface DepositRepository extends JpaRepository<DepositEntity, UUID> {
                    or lower(coalesce(d.externalReference, '')) like lower(concat('%', :query, '%'))
                    or lower(u.fullName) like lower(concat('%', :query, '%'))
                    or lower(u.email) like lower(concat('%', :query, '%')))
-              and (:from is null or d.receivedAt >= :from)
-              and (:to is null or d.receivedAt < :to)
+              and (cast(:from as java.time.Instant) is null or d.receivedAt >= :from)
+              and (cast(:to as java.time.Instant) is null or d.receivedAt < :to)
             order by d.receivedAt desc
             """,
             countQuery = """
@@ -76,8 +76,8 @@ public interface DepositRepository extends JpaRepository<DepositEntity, UUID> {
                    or lower(coalesce(d.externalReference, '')) like lower(concat('%', :query, '%'))
                    or lower(u.fullName) like lower(concat('%', :query, '%'))
                    or lower(u.email) like lower(concat('%', :query, '%')))
-              and (:from is null or d.receivedAt >= :from)
-              and (:to is null or d.receivedAt < :to)
+              and (cast(:from as java.time.Instant) is null or d.receivedAt >= :from)
+              and (cast(:to as java.time.Instant) is null or d.receivedAt < :to)
             """)
     Page<DepositEntity> searchAdminSalaryDeposits(@Param("status") String status,
             @Param("query") String query, @Param("from") Instant from,
