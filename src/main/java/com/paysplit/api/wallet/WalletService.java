@@ -13,6 +13,7 @@ import com.paysplit.api.deposits.DepositEntity;
 import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
 import com.paysplit.api.kyc.KycSessionRepository;
+import com.paysplit.api.ledger.WalletJournalService;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +35,7 @@ public class WalletService {
     private final AllocationRunRepository allocationRuns;
     private final AllocationEntryRepository allocationEntries;
     private final KycSessionRepository kycSessions;
+    private final WalletJournalService journal;
 
     public WalletService(AppUserRepository users, WalletAccountRepository accounts,
             WalletLedgerEntryRepository ledger, AuditEventService auditEvents,
@@ -51,17 +53,28 @@ public class WalletService {
                 allocationRuns, allocationEntries, null);
     }
 
-    @Autowired
     public WalletService(AppUserRepository users, WalletAccountRepository accounts,
             WalletLedgerEntryRepository ledger, AuditEventService auditEvents,
             AllocationRuleRepository rules, AllocationCalculator calculator,
             ManualAllocationRunRepository manualRuns, ManualAllocationEntryRepository manualEntries,
             AllocationRunRepository allocationRuns, AllocationEntryRepository allocationEntries,
             KycSessionRepository kycSessions) {
+        this(users, accounts, ledger, auditEvents, rules, calculator, manualRuns, manualEntries,
+                allocationRuns, allocationEntries, kycSessions, null);
+    }
+
+    @Autowired
+    public WalletService(AppUserRepository users, WalletAccountRepository accounts,
+            WalletLedgerEntryRepository ledger, AuditEventService auditEvents,
+            AllocationRuleRepository rules, AllocationCalculator calculator,
+            ManualAllocationRunRepository manualRuns, ManualAllocationEntryRepository manualEntries,
+            AllocationRunRepository allocationRuns, AllocationEntryRepository allocationEntries,
+            KycSessionRepository kycSessions, WalletJournalService journal) {
         this.users = users; this.accounts = accounts; this.ledger = ledger; this.auditEvents = auditEvents;
         this.rules = rules; this.calculator = calculator; this.manualRuns = manualRuns;
         this.manualEntries = manualEntries; this.allocationRuns = allocationRuns;
         this.allocationEntries = allocationEntries; this.kycSessions = kycSessions;
+        this.journal = journal;
     }
 
     @Transactional
@@ -71,7 +84,8 @@ public class WalletService {
         available.credit(deposit.getAmountMinor());
         ledger.save(new WalletLedgerEntryEntity(userId, available.getId(), "CREDIT",
                 deposit.getAmountMinor(), "DEPOSIT", deposit.getId(),
-                "deposit:" + deposit.getId() + ":available-credit", "Verified Flutterwave deposit"));
+                "deposit:" + deposit.getId() + ":available-credit", "Verified deposit"));
+        if (journal != null) journal.postDeposit(deposit, available);
 
         boolean pendingTransfers = false;
         for (AllocationEntryEntity allocation : allocations) {
@@ -88,6 +102,8 @@ public class WalletService {
                 ledger.save(new WalletLedgerEntryEntity(userId, payoutHold.getId(), "CREDIT",
                         allocation.getAmountMinor(), "ALLOCATION", allocation.getId(),
                         holdReference + ":credit", "Hold funds for beneficiary payout"));
+                if (journal != null) journal.move(holdReference, "ALLOCATION", allocation.getId(),
+                        available, payoutHold, allocation.getAmountMinor(), "Earmark salary funds for beneficiary payout");
                 allocation.markPendingTransfer();
                 pendingTransfers = true;
                 continue;
@@ -117,6 +133,9 @@ public class WalletService {
                     allocation.getAmountMinor(), "ALLOCATION", allocation.getId(),
                     "deposit:" + deposit.getId() + ":allocation:" + allocation.getId() + ":credit",
                     "Savings allocation from verified deposit"));
+            if (journal != null) journal.move("deposit:" + deposit.getId() + ":allocation:" + allocation.getId(),
+                    "ALLOCATION", allocation.getId(), available, savings, allocation.getAmountMinor(),
+                    "Savings allocation from verified deposit");
             allocation.markPosted();
         }
         if (pendingTransfers) run.markPendingTransfers(); else run.markPosted();
@@ -152,6 +171,7 @@ public class WalletService {
         ledger.save(new WalletLedgerEntryEntity(userId, account.getId(), "DEBIT",
                 amountMinor, "TRANSFER", transferId, "transfer:" + transferId + ":reserve",
                 "Reserve funds for bank transfer"));
+        if (journal != null) journal.reserveTransfer(transferId, account, amountMinor);
     }
 
     @Transactional
@@ -164,6 +184,7 @@ public class WalletService {
         ledger.save(new WalletLedgerEntryEntity(userId, refundTarget.getId(), "CREDIT",
                 amountMinor, "TRANSFER", transferId, "transfer:" + transferId + ":refund",
                 "Refund failed bank transfer to " + refundTarget.getName()));
+        if (journal != null) journal.refundTransfer(transferId, refundTarget, amountMinor);
     }
 
 
@@ -242,6 +263,8 @@ public class WalletService {
                 ledger.save(new WalletLedgerEntryEntity(user.getId(), payoutHold.getId(), "CREDIT",
                         line.amountMinor(), "ALLOCATION", payout.getId(), reference + ":credit",
                         "Hold funds for manual beneficiary payout"));
+                if (journal != null) journal.move(reference, "MANUAL_ALLOCATION", payout.getId(),
+                        available, payoutHold, line.amountMinor(), "Hold funds for manual beneficiary payout");
                 continue;
             }
             WalletAccountEntity savings;
@@ -270,6 +293,9 @@ public class WalletService {
                     line.amountMinor(), "MANUAL_ALLOCATION", run.getId(),
                     "manual:" + run.getId() + ":" + entry.getId() + ":credit",
                     "Manual savings allocation"));
+            if (journal != null) journal.move("manual:" + run.getId() + ":" + entry.getId(),
+                    "MANUAL_ALLOCATION", run.getId(), available, savings, line.amountMinor(),
+                    "Manual savings allocation");
         }
         if (hasBeneficiaryPayouts) {
             run.markPendingTransfers();
@@ -284,12 +310,20 @@ public class WalletService {
         return ManualAllocationResponse.from(run, created);
     }
 
+    @Transactional
+    public void settleTransfer(UUID transferId, long amountMinor) {
+        if (journal != null) journal.settleTransfer(transferId, amountMinor);
+    }
+
     @Transactional(readOnly = true)
     public List<WalletAccountResponse> list(String email) {
         AppUser user = users.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         return accounts.findAllByUserIdOrderByCreatedAtAsc(user.getId()).stream()
-                .map(WalletAccountResponse::from).toList();
+                .map(account -> new WalletAccountResponse(account.getId(), account.getName(), account.getType(),
+                        account.getCurrency(), journal == null ? account.getBalanceMinor() : journal.balanceMinor(account),
+                        account.getCreatedAt()))
+                .toList();
     }
 
 
