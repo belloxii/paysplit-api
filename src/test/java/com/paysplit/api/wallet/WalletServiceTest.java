@@ -212,3 +212,34 @@ class WalletServiceTest {
     }
 
 }
+
+
+    @Test
+    void failedPayoutRefundIsRecordedInTheDoubleEntryJournal() {
+        var users = mock(AppUserRepository.class);
+        var accounts = mock(WalletAccountRepository.class);
+        var ledger = mock(WalletLedgerEntryRepository.class);
+        var audit = mock(AuditEventService.class);
+        var rules = mock(AllocationRuleRepository.class);
+        var calculator = mock(AllocationCalculator.class);
+        var manualRuns = mock(ManualAllocationRunRepository.class);
+        var manualEntries = mock(ManualAllocationEntryRepository.class);
+        var allocationRuns = mock(com.paysplit.api.deposits.AllocationRunRepository.class);
+        var allocationEntries = mock(com.paysplit.api.deposits.AllocationEntryRepository.class);
+        var kycSessions = mock(KycSessionRepository.class);
+        var journal = mock(com.paysplit.api.ledger.WalletJournalService.class);
+        UUID userId = UUID.randomUUID();
+        UUID walletId = UUID.randomUUID();
+        UUID transferId = UUID.randomUUID();
+        WalletAccountEntity wallet = new WalletAccountEntity(userId, "Available", "AVAILABLE");
+        when(accounts.findByIdAndUserId(walletId, userId)).thenReturn(Optional.of(wallet));
+        when(ledger.save(any())).thenAnswer(call -> call.getArgument(0));
+
+        WalletService service = new WalletService(users, accounts, ledger, audit, rules, calculator,
+                manualRuns, manualEntries, allocationRuns, allocationEntries, kycSessions, journal);
+
+        service.refundTransfer(userId, walletId, transferId, 2_500);
+
+        assertEquals(2_500, wallet.getBalanceMinor());
+        verify(journal).refundTransfer(transferId, wallet, 2_500);
+    }
