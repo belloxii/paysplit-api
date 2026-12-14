@@ -52,6 +52,17 @@ public class AdminController {
         return kycReviews.decide(principal.getUsername(), sessionId, request.decision(), request.reason());
     }
 
+    @PostMapping("/kyc/reviews/{sessionId}/aml-clearance")
+    @ResponseStatus(HttpStatus.OK)
+    public AdminKycReviewService.AmlClearanceResult clearKycAmlAfterReview(
+            @AuthenticationPrincipal UserDetails principal,
+            @PathVariable UUID sessionId,
+            @Valid @RequestBody KycAmlClearanceRequest request) {
+        return kycReviews.clearAmlAfterReview(principal.getUsername(), sessionId, request.reason());
+    }
+
+    public record KycAmlClearanceRequest(@NotBlank @Size(max = 1000) String reason) {}
+
     @PostMapping("/users/{userId}/kyc/revoke")
     @ResponseStatus(HttpStatus.OK)
     public AdminKycReviewService.RevocationResult revokeKycApproval(
