@@ -82,6 +82,7 @@ public class AdminKycReviewService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "The captured NIN/BVN does not match Dojah government identity evidence. This session cannot be approved; reject it and ask the user to restart verification with the correct identity.");
         }
+        boolean amlEnforcementEnabled = amlSettings.isEnabled();
         if (normalizedDecision.equals("APPROVE")) {
             if (!Boolean.TRUE.equals(session.getProviderOverallStatus())
                     || !Boolean.TRUE.equals(session.getIdentityChecksPassed())
@@ -90,7 +91,7 @@ public class AdminKycReviewService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Approval requires successful provider, identity, liveness and government ID match checks.");
             }
-            if (amlSettings.isEnabled() && !Boolean.TRUE.equals(session.getAmlStatus()) && !session.isAmlClearedAfterReview()) {
+            if (amlEnforcementEnabled && !Boolean.TRUE.equals(session.getAmlStatus()) && !session.isAmlClearedAfterReview()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Dojah AML screening has not passed or been formally cleared after compliance review.");
             }
@@ -98,9 +99,12 @@ public class AdminKycReviewService {
 
         boolean demoAmlBypass = normalizedDecision.equals("APPROVE") && !amlSettings.isEnabled()\n                && !Boolean.TRUE.equals(session.getAmlStatus()) && !session.isAmlClearedAfterReview();\n        String nextStatus = normalizedDecision.equals("APPROVE") ? "APPROVED" : "REJECTED";
         session.recordAdminReview(admin.getId(), nextStatus, normalizedReason);
-        audit.record(admin.getId(), "KYC_SESSION", session.getId(), "ADMIN_KYC_REVIEW_DECIDED",
+        audit.record(admin.getId(), "KYC_SESSION", session.getId(),
+                demoAmlBypass ? "ADMIN_KYC_REVIEW_APPROVED_DEMO_AML_BYPASS" : "ADMIN_KYC_REVIEW_DECIDED",
                 Map.of("targetUserId", session.getUserId().toString(),
-                        "decision", normalizedDecision, "reason", normalizedReason));
+                        "decision", normalizedDecision, "reason", normalizedReason,
+                        "demoAmlBypass", demoAmlBypass,
+                        "originalProviderAmlStatus", String.valueOf(session.getAmlStatus())));
 
         String title = normalizedDecision.equals("APPROVE")
                 ? "Identity verification approved" : "Identity verification not approved";
@@ -202,7 +206,7 @@ public class AdminKycReviewService {
             boolean amlClearedAfterReview, UUID amlReviewedBy, Instant amlReviewedAt, String amlReviewReason,
             Boolean identityChecksPassed, Boolean livenessPassed, Boolean identityMatchesDojah) {}
     public record ReviewPage(List<ReviewItem> content, int page, int size,
-            long totalElements, int totalPages) {}
+            long totalElements, int totalPages, boolean amlEnforcementEnabled) {}
     public record ReviewDecision(UUID sessionId, UUID userId, String status,
             UUID reviewedBy, Instant reviewedAt, String reason) {}
     public record RevocationResult(UUID sessionId, UUID userId, String status,
