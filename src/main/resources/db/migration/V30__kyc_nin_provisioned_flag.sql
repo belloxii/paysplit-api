@@ -1,0 +1,1 @@
+ALTER TABLE kyc_session ADD COLUMN nin_provisioned BOOLEAN NOT NULL DEFAULT FALSE;
