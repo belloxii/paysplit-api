@@ -28,12 +28,28 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminController {
     private final AdminService admin;
     private final AdminKycReviewService kycReviews;
+    private final AmlEnforcementSettingsService amlSettings;
 
     public AdminController(AdminService admin, AdminKycReviewService kycReviews) {
         this.admin = admin;
         this.kycReviews = kycReviews;
     }
 
+
+    @GetMapping("/settings/kyc-aml")
+    public AmlEnforcementSettingsService.Settings getKycAmlSettings(
+            @AuthenticationPrincipal UserDetails principal) {
+        return amlSettings.get(principal.getUsername());
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping("/settings/kyc-aml")
+    public AmlEnforcementSettingsService.Settings updateKycAmlSettings(
+            @AuthenticationPrincipal UserDetails principal,
+            @Valid @RequestBody KycAmlEnforcementRequest request) {
+        return amlSettings.update(principal.getUsername(), request.amlEnforcementEnabled());
+    }
+
+    public record KycAmlEnforcementRequest(@NotNull Boolean amlEnforcementEnabled) {}
 
     @GetMapping("/kyc/reviews")
     public AdminKycReviewService.ReviewPage pendingKycReviews(
