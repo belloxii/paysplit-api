@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.paysplit.api.auth.AccountActionService;
 import com.paysplit.api.deposits.DepositService;
 import com.paysplit.api.kyc.KycSessionEntity;
 import com.paysplit.api.kyc.KycSessionRepository;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -41,6 +43,9 @@ class PaySplitWorkflowIntegrationTest {
 
     @Autowired
     private KycSessionRepository kycSessions;
+
+    @MockBean
+    private AccountActionService accountActions;
 
     @Test
     void userCanCreateRulesPreviewAndSimulateAnIdempotentDeposit() throws Exception {
@@ -337,8 +342,19 @@ class PaySplitWorkflowIntegrationTest {
                                 new RegisterPayload("Integration Test", email, "very-secure-password"))))
                 .andExpect(status().isCreated())
                 .andReturn();
-        return objectMapper.readTree(result.getResponse().getContentAsString())
-                .get("accessToken").asText();
+        JsonNode registration = objectMapper.readTree(result.getResponse().getContentAsString());
+        org.junit.jupiter.api.Assertions.assertTrue(registration.hasNonNull("message"));
+        org.junit.jupiter.api.Assertions.assertFalse(registration.has("accessToken"));
+
+        var user = users.findByEmailIgnoreCase(email).orElseThrow();
+        user.markEmailVerified();
+        users.save(user);
+
+        MvcResult login = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginPayload(email, "very-secure-password"))))
+                .andExpect(status().isOk()).andReturn();
+        return objectMapper.readTree(login.getResponse().getContentAsString()).get("accessToken").asText();
     }
 
     private String bearer(String token) {
@@ -346,5 +362,8 @@ class PaySplitWorkflowIntegrationTest {
     }
 
     private record RegisterPayload(String fullName, String email, String password) {
+    }
+
+    private record LoginPayload(String email, String password) {
     }
 }
