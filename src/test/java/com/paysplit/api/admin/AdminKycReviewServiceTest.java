@@ -175,6 +175,22 @@ class AdminKycReviewServiceTest {
     }
 
     @Test
+    void allowsApprovalAfterAmlIsClearedAndRetainsOriginalProviderResult() {
+        session.updateProviderSummary("completed", "NIN", true, false, true, true);
+        session.recordIdentityWebhookMatch(true);
+        service.clearAmlAfterReview("admin@paysplit.test", sessionId,
+                "Compliance review confirmed false positive. Case COM-2026-105.");
+
+        var result = service.decide("admin@paysplit.test", sessionId, "APPROVE",
+                "All mandatory checks passed; AML false positive formally resolved.");
+
+        assertEquals("APPROVED", result.status());
+        assertEquals(false, session.getAmlStatus());
+        verify(notifications).createTransactional(eq(userId), eq("KYC"),
+                eq("Identity verification approved"), any(String.class));
+    }
+
+    @Test
     void refusesApprovalUntilFailedAmlIsClearedAfterReview() {
         session.updateProviderSummary("completed", "NIN", true, false, true, true);
         session.recordIdentityWebhookMatch(true);
