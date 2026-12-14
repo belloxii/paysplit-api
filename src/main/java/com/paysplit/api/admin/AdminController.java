@@ -30,9 +30,11 @@ public class AdminController {
     private final AdminKycReviewService kycReviews;
     private final AmlEnforcementSettingsService amlSettings;
 
-    public AdminController(AdminService admin, AdminKycReviewService kycReviews) {
+    public AdminController(AdminService admin, AdminKycReviewService kycReviews,
+            AmlEnforcementSettingsService amlSettings) {
         this.admin = admin;
         this.kycReviews = kycReviews;
+        this.amlSettings = amlSettings;
     }
 
 
