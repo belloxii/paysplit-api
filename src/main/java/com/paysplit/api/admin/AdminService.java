@@ -27,6 +27,7 @@ import com.paysplit.api.transfers.TransferRepository;
 import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
 import com.paysplit.api.wallet.WalletAccountRepository;
+import com.paysplit.api.ledger.WalletJournalService;
 import com.paysplit.api.wallet.SavingsWalletMetadataEntity;
 import com.paysplit.api.wallet.SavingsWalletMetadataRepository;
 import com.paysplit.api.wallet.WalletLedgerEntryRepository;
@@ -55,6 +56,7 @@ public class AdminService {
     private final TransferRepository transfers;
     private final VirtualAccountRepository virtualAccounts;
     private final WalletAccountRepository wallets;
+    private final WalletJournalService walletJournal;
     private final AuditEventService audit;
     private final PaymentIntentRepository paymentIntents;
     private final AllocationRunRepository allocationRuns;
@@ -72,7 +74,8 @@ public class AdminService {
             AuditEventService audit, PaymentIntentRepository paymentIntents,
             AllocationRunRepository allocationRuns, AllocationEntryRepository allocationEntries,
             SalaryScheduleRepository salarySchedules, SavingsWalletMetadataRepository savingsWalletMetadata,
-            WalletLedgerEntryRepository walletLedger, FlutterwavePaymentService flutterwave) {
+            WalletLedgerEntryRepository walletLedger, FlutterwavePaymentService flutterwave,
+            WalletJournalService walletJournal) {
         this.users = users;
         this.kyc = kyc;
         this.beneficiaries = beneficiaries;
@@ -199,7 +202,7 @@ public class AdminService {
                     SavingsWalletMetadataEntity metadata = savingsWalletMetadata
                             .findByWalletAccountIdAndUserIdAndArchivedFalse(w.getId(), userId).orElse(null);
                     return new WalletSummary(w.getId(), w.getName(), w.getType(), w.getCurrency(),
-                            w.getBalanceMinor(), metadata == null ? null : metadata.getCategory(),
+                            walletJournal.balanceMinor(w), metadata == null ? null : metadata.getCategory(),
                             metadata == null ? null : metadata.getTargetMinor(),
                             metadata == null ? null : metadata.getDescription());
                 }).filter(wallet -> !"SAVINGS".equalsIgnoreCase(wallet.type()) || wallet.category() != null)
@@ -460,7 +463,7 @@ public class AdminService {
         var userWalletAccounts = wallets.findAllByUserIdOrderByCreatedAtAsc(user.getId());
         long availableBalanceMinor = userWalletAccounts.stream()
                 .filter(wallet -> "AVAILABLE".equalsIgnoreCase(wallet.getType()))
-                .mapToLong(wallet -> wallet.getBalanceMinor()).sum();
+                .mapToLong(walletJournal::balanceMinor).sum();
         long savingsBalanceMinor = userWalletAccounts.stream()
                 .filter(wallet -> "SAVINGS".equalsIgnoreCase(wallet.getType()))
                 .mapToLong(wallet -> wallet.getBalanceMinor()).sum();
