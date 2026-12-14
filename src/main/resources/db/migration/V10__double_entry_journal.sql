@@ -130,12 +130,23 @@ $$;
 
 CREATE OR REPLACE FUNCTION paysplit_check_journal_constraint()
 RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+    v_journal_id UUID;
 BEGIN
-    IF TG_TABLE_NAME = 'journal_transaction' THEN
-        PERFORM paysplit_assert_journal_balanced(COALESCE(NEW.id, OLD.id));
+    IF TG_OP = 'DELETE' THEN
+        IF TG_TABLE_NAME = 'journal_transaction' THEN
+            v_journal_id := OLD.id;
+        ELSE
+            v_journal_id := OLD.journal_transaction_id;
+        END IF;
     ELSE
-        PERFORM paysplit_assert_journal_balanced(COALESCE(NEW.journal_transaction_id, OLD.journal_transaction_id));
+        IF TG_TABLE_NAME = 'journal_transaction' THEN
+            v_journal_id := NEW.id;
+        ELSE
+            v_journal_id := NEW.journal_transaction_id;
+        END IF;
     END IF;
+    PERFORM paysplit_assert_journal_balanced(v_journal_id);
     RETURN NULL;
 END;
 $$;
@@ -162,7 +173,11 @@ BEGIN
             RAISE EXCEPTION 'Posted journal transactions are immutable' USING ERRCODE = '55000';
         END IF;
     ELSE
-        v_journal_id := COALESCE(NEW.journal_transaction_id, OLD.journal_transaction_id);
+        IF TG_OP = 'DELETE' THEN
+            v_journal_id := OLD.journal_transaction_id;
+        ELSE
+            v_journal_id := NEW.journal_transaction_id;
+        END IF;
         SELECT status INTO v_status FROM journal_transaction WHERE id = v_journal_id;
         IF v_status = 'POSTED' THEN
             RAISE EXCEPTION 'Entries in posted journals are immutable' USING ERRCODE = '55000';
@@ -173,7 +188,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$;
+$$;
 
 CREATE TRIGGER trg_protect_posted_journal
 BEFORE UPDATE OR DELETE ON journal_transaction
