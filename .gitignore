@@ -6,3 +6,7 @@ target/
 .env.*
 !.env.example
 .DS_Store
+
+# User-uploaded profile photos are runtime data, not source assets.
+uploads/profile-photos/*
+!uploads/profile-photos/.gitkeep
