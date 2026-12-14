@@ -35,7 +35,7 @@ class WalletJournalServiceTest {
         UUID walletLedgerId = UUID.randomUUID();
         WalletAccountEntity wallet = new WalletAccountEntity(UUID.randomUUID(), "Available", "AVAILABLE");
         LedgerAccountEntity clearing = ledgerAccount(clearingId, "ASSET:FLUTTERWAVE_COLLECTION_CLEARING");
-        when(accounts.findByAccountCodeAndCurrency("ASSET:FLUTTERWAVE_COLLECTION_CLEARING", "NGN"))
+        when(accounts.findByAccountCodeAndCurrency("ASSET:FLUTTERWAVE_COLLECTION_CLEARING:NGN", "NGN"))
                 .thenReturn(Optional.of(clearing));
         when(accounts.findByWalletAccountId(wallet.getId())).thenReturn(Optional.empty());
         when(accounts.save(any(LedgerAccountEntity.class))).thenAnswer(call -> {
@@ -67,7 +67,7 @@ class WalletJournalServiceTest {
         UUID payoutClearingId = UUID.randomUUID();
         WalletAccountEntity wallet = new WalletAccountEntity(UUID.randomUUID(), "Available", "AVAILABLE");
         when(accounts.findByWalletAccountId(wallet.getId())).thenReturn(Optional.of(ledgerAccount(walletLedgerId, "WALLET")));
-        when(accounts.findByAccountCodeAndCurrency("LIABILITY:FLUTTERWAVE_PAYOUTS_PAYABLE", "NGN"))
+        when(accounts.findByAccountCodeAndCurrency("LIABILITY:FLUTTERWAVE_PAYOUTS_PAYABLE:NGN", "NGN"))
                 .thenReturn(Optional.of(ledgerAccount(payableId, "PAYABLE")));
         when(accounts.findByAccountCodeAndCurrency("ASSET:FLUTTERWAVE_PAYOUT_CLEARING", "NGN"))
                 .thenReturn(Optional.of(ledgerAccount(payoutClearingId, "PAYOUT_CLEARING")));

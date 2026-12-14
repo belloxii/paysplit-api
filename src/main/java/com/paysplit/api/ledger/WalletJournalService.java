@@ -29,7 +29,7 @@ public class WalletJournalService {
     public void postDeposit(DepositEntity deposit, WalletAccountEntity available) {
         LedgerAccountEntity clearing = systemAccount(
                 "FLUTTERWAVE".equalsIgnoreCase(deposit.getSource())
-                        ? "ASSET:FLUTTERWAVE_COLLECTION_CLEARING"
+                        ? "ASSET:FLUTTERWAVE_COLLECTION_CLEARING:" + deposit.getCurrency()
                         : "ASSET:DEMO_DEPOSIT_CLEARING",
                 deposit.getCurrency());
         postings.post(new JournalPostingRequest("deposit:" + deposit.getId() + ":journal",
@@ -50,7 +50,7 @@ public class WalletJournalService {
 
     @Transactional
     public void reserveTransfer(UUID transferId, WalletAccountEntity source, long amountMinor) {
-        LedgerAccountEntity payable = systemAccount("LIABILITY:FLUTTERWAVE_PAYOUTS_PAYABLE", source.getCurrency());
+        LedgerAccountEntity payable = systemAccount("LIABILITY:FLUTTERWAVE_PAYOUTS_PAYABLE:" + source.getCurrency(), source.getCurrency());
         postings.post(new JournalPostingRequest("transfer:" + transferId + ":reserve",
                 "PAYOUT_RESERVATION", transferId, source.getCurrency(), "Reserve funds for bank payout",
                 List.of(new JournalLine(walletAccount(source).getId(), "DEBIT", amountMinor),
@@ -59,7 +59,7 @@ public class WalletJournalService {
 
     @Transactional
     public void settleTransfer(UUID transferId, long amountMinor) {
-        LedgerAccountEntity payable = systemAccount("LIABILITY:FLUTTERWAVE_PAYOUTS_PAYABLE", "NGN");
+        LedgerAccountEntity payable = systemAccount("LIABILITY:FLUTTERWAVE_PAYOUTS_PAYABLE:NGN", "NGN");
         LedgerAccountEntity clearing = systemAccount("ASSET:FLUTTERWAVE_PAYOUT_CLEARING", "NGN");
         postings.post(new JournalPostingRequest("transfer:" + transferId + ":settle",
                 "PAYOUT_SETTLEMENT", transferId, "NGN", "Settle successful Flutterwave payout",
@@ -69,7 +69,7 @@ public class WalletJournalService {
 
     @Transactional
     public void refundTransfer(UUID transferId, WalletAccountEntity target, long amountMinor) {
-        LedgerAccountEntity payable = systemAccount("LIABILITY:FLUTTERWAVE_PAYOUTS_PAYABLE", target.getCurrency());
+        LedgerAccountEntity payable = systemAccount("LIABILITY:FLUTTERWAVE_PAYOUTS_PAYABLE:" + target.getCurrency(), target.getCurrency());
         postings.post(new JournalPostingRequest("transfer:" + transferId + ":refund",
                 "PAYOUT_REFUND", transferId, target.getCurrency(), "Reverse failed bank payout reservation",
                 List.of(new JournalLine(payable.getId(), "DEBIT", amountMinor),
