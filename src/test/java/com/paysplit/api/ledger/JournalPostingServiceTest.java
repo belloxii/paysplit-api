@@ -93,6 +93,45 @@ class JournalPostingServiceTest {
         verify(journals, never()).saveAndFlush(any());
     }
 
+    @Test
+    void rejectsReuseOfIdempotencyKeyWithDifferentPayload() {
+        UUID referenceId = UUID.randomUUID();
+        JournalTransactionEntity prior = new JournalTransactionEntity(
+                "reused-key", "different-fingerprint", "DEPOSIT", referenceId,
+                "NGN", "Original deposit");
+        prior.markPosted();
+        when(journals.findByIdempotencyKey("reused-key")).thenReturn(Optional.of(prior));
+
+        JournalPostingRequest changed = new JournalPostingRequest(
+                "reused-key", "DEPOSIT", referenceId, "NGN", "Changed amount",
+                List.of(new JournalLine(UUID.randomUUID(), "DEBIT", 7_000),
+                        new JournalLine(UUID.randomUUID(), "CREDIT", 7_000)));
+
+        assertThrows(IllegalStateException.class, () -> service.post(changed));
+        verify(journals, never()).saveAndFlush(any());
+        verify(entries, never()).saveAll(any());
+    }
+
+    @Test
+    void rejectsJournalAccountCurrencyMismatchBeforeCreatingHeader() {
+        UUID debitAccount = UUID.randomUUID();
+        UUID creditAccount = UUID.randomUUID();
+        LedgerAccountEntity debit = org.mockito.Mockito.mock(LedgerAccountEntity.class);
+        LedgerAccountEntity credit = org.mockito.Mockito.mock(LedgerAccountEntity.class);
+        when(debit.getCurrency()).thenReturn("NGN");
+        when(credit.getCurrency()).thenReturn("USD");
+        when(accounts.findById(debitAccount)).thenReturn(Optional.of(debit));
+        when(accounts.findById(creditAccount)).thenReturn(Optional.of(credit));
+
+        JournalPostingRequest request = new JournalPostingRequest(
+                "currency-mismatch", "DEPOSIT", UUID.randomUUID(), "NGN", "Mixed currency",
+                List.of(new JournalLine(debitAccount, "DEBIT", 1_000),
+                        new JournalLine(creditAccount, "CREDIT", 1_000)));
+
+        assertThrows(IllegalArgumentException.class, () -> service.post(request));
+        verify(journals, never()).saveAndFlush(any());
+    }
+
     private String fingerprint(JournalPostingRequest request) {
         try {
             String canonical = request.referenceType().trim() + "|" + request.referenceId() + "|"
