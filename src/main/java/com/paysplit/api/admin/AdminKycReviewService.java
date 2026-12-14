@@ -79,10 +79,9 @@ public class AdminKycReviewService {
         if (normalizedDecision.equals("APPROVE")) {
             if (!Boolean.TRUE.equals(session.getProviderOverallStatus())
                     || !Boolean.TRUE.equals(session.getIdentityChecksPassed())
-                    || !Boolean.TRUE.equals(session.getLivenessPassed())
-                    || !Boolean.TRUE.equals(session.getIdentityMatchesDojah())) {
+                    || !Boolean.TRUE.equals(session.getLivenessPassed())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Approval requires successful provider, identity, liveness and government ID match checks.");
+                        "Approval requires successful provider, identity and liveness checks.");
             }
         }
 
@@ -91,7 +90,8 @@ public class AdminKycReviewService {
         audit.record(admin.getId(), "KYC_SESSION", session.getId(),
                 "ADMIN_KYC_REVIEW_DECIDED",
                 Map.of("targetUserId", session.getUserId().toString(),
-                        "decision", normalizedDecision, "reason", normalizedReason));
+                        "decision", normalizedDecision, "reason", normalizedReason,
+                        "identityMatchEvidence", String.valueOf(session.getIdentityMatchesDojah())));
 
         String title = normalizedDecision.equals("APPROVE")
                 ? "Identity verification approved" : "Identity verification not approved";
