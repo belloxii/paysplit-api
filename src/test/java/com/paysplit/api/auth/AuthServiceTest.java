@@ -47,7 +47,7 @@ class AuthServiceTest {
         RegistrationResponse response = service.register(
                 new RegisterRequest("New User", " NEW@EXAMPLE.COM ", "long-password"));
 
-        assertEquals("Account created. Check your email for a verification link.", response.message());
+        assertEquals("Account created. Check your email for a six-digit verification code or use the alternative magic link.", response.message());
         verify(accountActions).requestVerification("new@example.com");
         verify(jwt, never()).issueToken(any(), anyBoolean());
         verify(audit).record(any(), eq("USER"), any(), eq("USER_REGISTERED"), any());
