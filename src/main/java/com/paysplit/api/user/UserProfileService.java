@@ -1,7 +1,7 @@
 package com.paysplit.api.user;
 
 import com.paysplit.api.audit.AuditEventService;
-import java.util.Map;
+import java.util.Map;\nimport org.springframework.web.multipart.MultipartFile;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,7 +32,7 @@ public class UserProfileService {
                         "phoneProvided", phone != null, "employerProvided", employer != null));
         return UserProfileResponse.from(user);
     }
-    private AppUser requireUser(String email) {
+    @Transactional(readOnly = true)\n    public String getPhotoFilename(String email) {\n        return requireUser(email).getProfilePhotoFilename();\n    }\n    @Transactional\n    public UserProfileResponse updatePhoto(String email, MultipartFile file, ProfilePhotoStorageService photos) {\n        AppUser user = requireUser(email);\n        String previous = user.getProfilePhotoFilename();\n        String saved = photos.store(file);\n        user.updateProfilePhoto(saved);\n        audit.record(user.getId(), "USER", user.getId(), "PROFILE_PHOTO_UPDATED",\n                Map.of("format", "JPEG", "dimensions", "256x256"));\n        if (previous != null && !previous.equals(saved)) photos.delete(previous);\n        return UserProfileResponse.from(user);\n    }\n    private AppUser requireUser(String email) {
         return users.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
     }
