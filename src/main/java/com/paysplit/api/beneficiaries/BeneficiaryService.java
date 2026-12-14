@@ -17,6 +17,9 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.client.HttpStatusCodeException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
@@ -25,6 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class BeneficiaryService {
+    private static final Logger log = LoggerFactory.getLogger(BeneficiaryService.class);
     private final AppUserRepository users;
     private final BeneficiaryRepository beneficiaries;
     private final BeneficiaryDataCrypto crypto;
@@ -63,8 +67,15 @@ public class BeneficiaryService {
                 });
             }
             return result;
+        } catch (HttpStatusCodeException exception) {
+            int providerStatus = exception.getStatusCode().value();
+            log.warn("Flutterwave bank-list request failed with HTTP status {}.", providerStatus);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Flutterwave could not provide the Nigerian bank list (provider HTTP " + providerStatus + "). Retry shortly.", exception);
         } catch (RestClientException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unable to retrieve Nigerian banks.", exception);
+            log.warn("Flutterwave bank-list request could not be completed.", exception);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "PaySplit could not retrieve Nigerian bank details from Flutterwave. Check the backend network and retry.", exception);
         }
     }
 
@@ -207,24 +218,46 @@ public class BeneficiaryService {
         if (request.accountNumber() == null || !request.accountNumber().matches("^[0-9]{10}$")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a valid 10-digit Nigerian account number.");
         }
+        JsonNode response;
         try {
-            JsonNode response = client.post().uri("/accounts/resolve")
+            response = client.post().uri("/accounts/resolve")
                     .header("Authorization", "Bearer " + secretKey)
                     .body(Map.of("account_number", request.accountNumber(), "account_bank", request.bankCode()))
                     .retrieve().body(JsonNode.class);
-            JsonNode data = response == null ? null : response.path("data");
-            String status = response == null ? "" : response.path("status").asText();
-            String name = data == null ? "" : data.path("account_name").asText("");
-            if (!"success".equalsIgnoreCase(status) || name.isBlank()) {
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "The bank account could not be resolved.");
+        } catch (HttpStatusCodeException exception) {
+            int providerStatus = exception.getStatusCode().value();
+            log.warn("Flutterwave account resolution failed with HTTP status {}.", providerStatus);
+            if (providerStatus == 400 || providerStatus == 404 || providerStatus == 422) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Flutterwave rejected the bank or account details. Confirm the selected bank and 10-digit account number.", exception);
             }
-            String bankName = banks().stream().filter(bank -> bank.code().equals(request.bankCode()))
-                    .map(BankResponse::name).findFirst()
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported bank code."));
-            return new ResolveBeneficiaryResponse(request.bankCode(), bankName, request.accountNumber(), name);
+            if (providerStatus == 401 || providerStatus == 403) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Flutterwave rejected the backend API credentials. Check the configured secret key and environment.", exception);
+            }
+            if (providerStatus == 429) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Flutterwave is rate-limiting account verification. Wait briefly and retry.", exception);
+            }
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Flutterwave account verification is temporarily unavailable (provider HTTP " + providerStatus + "). Retry shortly.", exception);
         } catch (RestClientException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unable to resolve the bank account.", exception);
+            log.warn("Flutterwave account resolution request could not be completed.", exception);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "PaySplit could not reach Flutterwave to verify this account. Check the backend network and retry.", exception);
         }
+
+        JsonNode data = response == null ? null : response.path("data");
+        String status = response == null ? "" : response.path("status").asText();
+        String name = data == null ? "" : data.path("account_name").asText("");
+        if (!"success".equalsIgnoreCase(status) || name.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Flutterwave did not return a verified account name. Check the bank and account number.");
+        }
+        String bankName = banks().stream().filter(bank -> bank.code().equals(request.bankCode()))
+                .map(BankResponse::name).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported bank code."));
+        return new ResolveBeneficiaryResponse(request.bankCode(), bankName, request.accountNumber(), name);
     }
 
     private BeneficiaryResponse response(BeneficiaryEntity entity) {
