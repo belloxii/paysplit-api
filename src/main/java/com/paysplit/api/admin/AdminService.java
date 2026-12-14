@@ -466,7 +466,7 @@ public class AdminService {
                 .mapToLong(walletJournal::balanceMinor).sum();
         long savingsBalanceMinor = userWalletAccounts.stream()
                 .filter(wallet -> "SAVINGS".equalsIgnoreCase(wallet.getType()))
-                .mapToLong(wallet -> wallet.getBalanceMinor()).sum();
+                .mapToLong(walletJournal::balanceMinor).sum();
         // Count only verified provider salary deposits, including verified admin test pay-ins.
         long totalSalaryPaidMinor = deposits.sumPaidAmountMinorByUserId(user.getId());
         return new UserSummary(user.getId(), user.getFullName(), user.getEmail(),
