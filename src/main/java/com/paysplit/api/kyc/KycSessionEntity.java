@@ -44,7 +44,7 @@ public class KycSessionEntity {
     public void updateStatus(String status) {
         this.status = status;
         if (("APPROVED".equals(status) || "NEEDS_REVIEW".equals(status)
-                || "FAILED".equals(status) || "REJECTED".equals(status) || "ABANDONED".equals(status)) && completedAt == null) {
+                || "FAILED".equals(status) || "REJECTED".equals(status) || "ABANDONED".equals(status) || "REVOKED".equals(status)) && completedAt == null) {
             completedAt = Instant.now();
         }
     }
@@ -89,6 +89,15 @@ public class KycSessionEntity {
         if (!"NEEDS_REVIEW".equals(status)) throw new IllegalStateException("Only sessions awaiting manual review can be decided.");
         if (!"APPROVED".equals(decision) && !"REJECTED".equals(decision)) throw new IllegalArgumentException("Unsupported KYC review decision.");
         this.status = decision;
+        this.reviewedBy = reviewerId;
+        this.reviewedAt = Instant.now();
+        this.reviewReason = reason;
+    }
+    public void revokeApproval(UUID reviewerId, String reason) {
+        if (!"APPROVED".equals(status)) {
+            throw new IllegalStateException("Only an approved KYC session can be revoked.");
+        }
+        this.status = "REVOKED";
         this.reviewedBy = reviewerId;
         this.reviewedAt = Instant.now();
         this.reviewReason = reason;
