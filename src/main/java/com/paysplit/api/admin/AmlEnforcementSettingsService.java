@@ -64,7 +64,7 @@ public class AmlEnforcementSettingsService {
         Boolean value = jdbc.query("""
                 select boolean_value from app_system_setting where setting_key = ?
                 """, rs -> rs.next() ? rs.getBoolean(1) : null, SETTING_KEY);
-        return value == null || value;
+        return value == null || value || !canDisableHere();
     }
 
     private boolean canDisableHere() {
