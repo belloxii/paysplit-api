@@ -69,7 +69,7 @@ See [Provider integrations](docs/PROVIDER-INTEGRATIONS.md) for dashboard setup, 
 
 See [API documentation](docs/API.md) for the generated OpenAPI/Swagger UI, health endpoints, rate limits and personal-data export.
 
-All private routes require a bearer token returned by login. New registrations do not receive a session until the email address has been verified. All user-owned resources are scoped to the authenticated user.
+All private routes require a bearer token returned by login. New registrations receive a six-digit email verification code and an alternative one-time magic link. Either method verifies the address; neither issues a session until verification succeeds. All user-owned resources are scoped to the authenticated user.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
@@ -78,7 +78,7 @@ All private routes require a bearer token returned by login. New registrations d
 | POST | `/api/v1/auth/register` | Register and send an email verification link; no session is issued until verification |
 | POST | `/api/v1/auth/login` | Authenticate a verified email address and issue an access token |
 | POST | `/api/v1/auth/email-verification/request` | Send or resend an email verification link |
-| POST | `/api/v1/auth/email-verification/confirm` | Verify an email using its one-time token |
+| POST | `/api/v1/auth/email-verification/confirm` | Verify an email using its one-time magic-link token (24-hour expiry) |\n| POST | `/api/v1/auth/email-verification/confirm-otp` | Verify an email using its six-digit one-time code (10-minute expiry) |
 | GET/POST/PUT/DELETE | `/api/v1/rules` and `/api/v1/rules/{id}` | Manage allocation rules |
 | POST | `/api/v1/allocations/preview` | Preview a split |
 | GET | `/api/v1/deposits` | List deposit records and allocation results |
