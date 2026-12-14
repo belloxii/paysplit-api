@@ -36,6 +36,45 @@ class RateLimitFilterTest {
         }
     }
 
+    @Test
+    void permanentAccountGenerationHasItsOwnSmallRateLimitBucket() throws Exception {
+        RateLimitFilter filter = new RateLimitFilter();
+
+        for (int attempt = 0; attempt < 5; attempt++) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            filter.doFilter(request("/api/v1/virtual-accounts/permanent"), response, new MockFilterChain());
+            assertEquals(200, response.getStatus());
+            assertEquals("5", response.getHeader("X-RateLimit-Limit"));
+        }
+
+        MockHttpServletResponse limited = new MockHttpServletResponse();
+        filter.doFilter(request("/api/v1/virtual-accounts/permanent"), limited, new MockFilterChain());
+        assertEquals(429, limited.getStatus());
+        assertEquals("0", limited.getHeader("X-RateLimit-Remaining"));
+        org.junit.jupiter.api.Assertions.assertNotNull(limited.getHeader("Retry-After"));
+
+        // Unrelated wallet traffic has an independent bucket and cannot consume
+        // the permanent-account generation allowance (or be blocked by it).
+        MockHttpServletResponse wallet = new MockHttpServletResponse();
+        filter.doFilter(request("/api/v1/wallets"), wallet, new MockFilterChain());
+        assertEquals(200, wallet.getStatus());
+        assertEquals("30", wallet.getHeader("X-RateLimit-Limit"));
+    }
+
+    @Test
+    void ordinaryVirtualAccountCreationUsesSeparateBucketFromPermanentCreation() throws Exception {
+        RateLimitFilter filter = new RateLimitFilter();
+        for (int attempt = 0; attempt < 5; attempt++) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            filter.doFilter(request("/api/v1/virtual-accounts/permanent"), response, new MockFilterChain());
+            assertEquals(200, response.getStatus());
+        }
+        MockHttpServletResponse ordinary = new MockHttpServletResponse();
+        filter.doFilter(request("/api/v1/virtual-accounts"), ordinary, new MockFilterChain());
+        assertEquals(200, ordinary.getStatus());
+        assertEquals("10", ordinary.getHeader("X-RateLimit-Limit"));
+    }
+
     private MockHttpServletRequest request(String path) {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", path);
         request.setRemoteAddr("192.0.2.10");

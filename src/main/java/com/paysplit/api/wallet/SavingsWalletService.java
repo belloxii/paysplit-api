@@ -20,19 +20,20 @@ public class SavingsWalletService {
     private final AllocationRuleRepository rules;
     private final AuditEventService audit;
     private final WalletLedgerEntryRepository ledger;
+    private final com.paysplit.api.ledger.WalletJournalService journal;
 
     public SavingsWalletService(AppUserRepository users, WalletAccountRepository accounts,
             SavingsWalletMetadataRepository metadata, AllocationRuleRepository rules, AuditEventService audit,
-            WalletLedgerEntryRepository ledger) {
+            WalletLedgerEntryRepository ledger, com.paysplit.api.ledger.WalletJournalService journal) {
         this.users = users; this.accounts = accounts; this.metadata = metadata; this.rules = rules;
-        this.audit = audit; this.ledger = ledger;
+        this.audit = audit; this.ledger = ledger; this.journal = journal;
     }
 
     @Transactional(readOnly = true)
     public List<SavingsWalletResponse> list(String email) {
         UUID userId = user(email).getId();
         return metadata.findAllByUserIdAndArchivedFalseOrderByCreatedAtDesc(userId).stream()
-                .map(item -> SavingsWalletResponse.from(ownedAccount(item.getWalletAccountId(), userId), item)).toList();
+                .map(item -> response(ownedAccount(item.getWalletAccountId(), userId), item)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -57,7 +58,7 @@ public class SavingsWalletService {
                 request.category().trim().toUpperCase(java.util.Locale.ROOT), request.targetMinor(), clean(request.description())));
         audit.record(userId, "WALLET", account.getId(), "SAVINGS_WALLET_CREATED",
                 Map.of("name", name, "category", item.getCategory()));
-        return SavingsWalletResponse.from(account, item);
+        return response(account, item);
     }
 
     @Transactional
@@ -73,7 +74,7 @@ public class SavingsWalletService {
         item.update(request.category().trim().toUpperCase(java.util.Locale.ROOT), request.targetMinor(), clean(request.description()));
         audit.record(userId, "WALLET", walletId, "SAVINGS_WALLET_UPDATED",
                 Map.of("name", name, "category", item.getCategory()));
-        return SavingsWalletResponse.from(account, item);
+        return response(account, item);
     }
 
     @Transactional
@@ -81,7 +82,7 @@ public class SavingsWalletService {
         UUID userId = user(email).getId();
         SavingsWalletMetadataEntity item = ownedMetadata(walletId, userId);
         WalletAccountEntity wallet = ownedAccount(walletId, userId);
-        if (wallet.getBalanceMinor() > 0) {
+        if (journal.balanceMinor(wallet) > 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Move or allocate the remaining wallet balance before archiving this wallet.");
         }
@@ -93,6 +94,12 @@ public class SavingsWalletService {
         item.archive();
         audit.record(userId, "WALLET", walletId, "SAVINGS_WALLET_ARCHIVED",
                 Map.of("name", wallet.getName()));
+    }
+
+    private SavingsWalletResponse response(WalletAccountEntity account, SavingsWalletMetadataEntity item) {
+        return new SavingsWalletResponse(account.getId(), account.getName(), item.getCategory(),
+                account.getCurrency(), journal.balanceMinor(account), item.getTargetMinor(),
+                item.getDescription(), item.isArchived(), item.getCreatedAt(), item.getUpdatedAt());
     }
 
     private void validate(SavingsWalletRequest request) {

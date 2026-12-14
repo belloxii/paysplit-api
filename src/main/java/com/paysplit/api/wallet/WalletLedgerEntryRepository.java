@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface WalletLedgerEntryRepository extends JpaRepository<WalletLedgerEntryEntity, UUID> {
+    boolean existsByIdempotencyKey(String idempotencyKey);
     List<WalletLedgerEntryEntity> findAllByUserIdOrderByCreatedAtDesc(UUID userId);
     List<WalletLedgerEntryEntity> findTop100ByUserIdOrderByCreatedAtDesc(UUID userId);
     List<WalletLedgerEntryEntity> findTop100ByUserIdAndWalletAccountIdOrderByCreatedAtDesc(UUID userId, UUID walletAccountId);
