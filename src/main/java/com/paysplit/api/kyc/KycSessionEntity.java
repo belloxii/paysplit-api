@@ -25,6 +25,10 @@ public class KycSessionEntity {
     @Column(name = "id_type", length = 20) private String idType;
     @Column(name = "provider_overall_status") private Boolean providerOverallStatus;
     @Column(name = "aml_status") private Boolean amlStatus;
+    @Column(name = "aml_cleared_after_review", nullable = false) private boolean amlClearedAfterReview;
+    @Column(name = "aml_reviewed_by") private UUID amlReviewedBy;
+    @Column(name = "aml_reviewed_at") private Instant amlReviewedAt;
+    @Column(name = "aml_review_reason", length = 1000) private String amlReviewReason;
     @Column(name = "identity_checks_passed") private Boolean identityChecksPassed;
     @Column(name = "liveness_passed") private Boolean livenessPassed;
     @Column(name = "encrypted_nin", columnDefinition = "TEXT") private String encryptedNin;
@@ -85,6 +89,19 @@ public class KycSessionEntity {
     public boolean hasNinConsent() { return ninConsent; }
     public Boolean getNinMatchesDojah() { return ninMatchesDojah; }
     public boolean isNinCaptured() { return isIdentityCaptured(); }
+    public void recordAmlClearance(UUID reviewerId, String reason) {
+        if (!"NEEDS_REVIEW".equals(status)) throw new IllegalStateException("Only sessions awaiting manual review can have AML resolved.");
+        if (!Boolean.FALSE.equals(amlStatus)) throw new IllegalStateException("Only an explicit failed AML result can be cleared after review.");
+        if (amlClearedAfterReview) throw new IllegalStateException("AML has already been cleared after review.");
+        this.amlClearedAfterReview = true;
+        this.amlReviewedBy = reviewerId;
+        this.amlReviewedAt = Instant.now();
+        this.amlReviewReason = reason;
+    }
+    public boolean isAmlClearedAfterReview() { return amlClearedAfterReview; }
+    public UUID getAmlReviewedBy() { return amlReviewedBy; }
+    public Instant getAmlReviewedAt() { return amlReviewedAt; }
+    public String getAmlReviewReason() { return amlReviewReason; }
     public void recordAdminReview(UUID reviewerId, String decision, String reason) {
         if (!"NEEDS_REVIEW".equals(status)) throw new IllegalStateException("Only sessions awaiting manual review can be decided.");
         if (!"APPROVED".equals(decision) && !"REJECTED".equals(decision)) throw new IllegalArgumentException("Unsupported KYC review decision.");
