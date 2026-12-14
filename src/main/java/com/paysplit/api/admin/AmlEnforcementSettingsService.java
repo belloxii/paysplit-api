@@ -3,7 +3,6 @@ package com.paysplit.api.admin;
 import com.paysplit.api.audit.AuditEventService;
 import com.paysplit.api.user.AppUser;
 import com.paysplit.api.user.AppUserRepository;
-import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.core.env.Environment;
@@ -69,10 +68,12 @@ public class AmlEnforcementSettingsService {
     }
 
     private boolean canDisableHere() {
+        boolean demo = false;
         for (String profile : environment.getActiveProfiles()) {
-            if ("demo".equalsIgnoreCase(profile)) return true;
+            if ("prod".equalsIgnoreCase(profile) || "production".equalsIgnoreCase(profile)) return false;
+            if ("demo".equalsIgnoreCase(profile)) demo = true;
         }
-        return false;
+        return demo;
     }
 
     private String environmentMode() {
