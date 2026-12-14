@@ -242,4 +242,58 @@ class WalletServiceTest {
         verify(journal).refundTransfer(transferId, wallet, 2_500);
     }
 
+
+
+    @Test
+    void walletListUsesPostedJournalBalanceInsteadOfLegacyProjection() {
+        var users = mock(AppUserRepository.class);
+        var accounts = mock(WalletAccountRepository.class);
+        var journal = mock(com.paysplit.api.ledger.WalletJournalService.class);
+        var user = new com.paysplit.api.user.AppUser("ledger-balance@example.test", "hash", "Ledger Balance");
+        WalletAccountEntity available = new WalletAccountEntity(user.getId(), "Available", "AVAILABLE");
+        available.credit(12_000);
+        when(users.findByEmailIgnoreCase(user.getEmail())).thenReturn(Optional.of(user));
+        when(accounts.findAllByUserIdOrderByCreatedAtAsc(user.getId())).thenReturn(List.of(available));
+        when(journal.balanceMinor(available)).thenReturn(9_500L);
+
+        WalletService service = new WalletService(users, accounts, mock(WalletLedgerEntryRepository.class),
+                mock(AuditEventService.class), mock(AllocationRuleRepository.class),
+                mock(AllocationCalculator.class), mock(ManualAllocationRunRepository.class),
+                mock(ManualAllocationEntryRepository.class),
+                mock(com.paysplit.api.deposits.AllocationRunRepository.class),
+                mock(com.paysplit.api.deposits.AllocationEntryRepository.class),
+                mock(KycSessionRepository.class), journal);
+
+        List<WalletAccountResponse> response = service.list(user.getEmail());
+
+        assertEquals(9_500L, response.get(0).balanceMinor());
+        verify(journal).balanceMinor(available);
+    }
+
+    @Test
+    void payoutCannotSpendMoreThanThePostedJournalBalance() {
+        var accounts = mock(WalletAccountRepository.class);
+        var journal = mock(com.paysplit.api.ledger.WalletJournalService.class);
+        UUID userId = UUID.randomUUID();
+        UUID walletId = UUID.randomUUID();
+        WalletAccountEntity available = new WalletAccountEntity(userId, "Available", "AVAILABLE");
+        available.credit(10_000);
+        when(accounts.findByIdAndUserId(walletId, userId)).thenReturn(Optional.of(available));
+        when(journal.balanceMinor(available)).thenReturn(5_000L);
+
+        WalletService service = new WalletService(mock(AppUserRepository.class), accounts,
+                mock(WalletLedgerEntryRepository.class), mock(AuditEventService.class),
+                mock(AllocationRuleRepository.class), mock(AllocationCalculator.class),
+                mock(ManualAllocationRunRepository.class), mock(ManualAllocationEntryRepository.class),
+                mock(com.paysplit.api.deposits.AllocationRunRepository.class),
+                mock(com.paysplit.api.deposits.AllocationEntryRepository.class),
+                mock(KycSessionRepository.class), journal);
+
+        assertThrows(ResponseStatusException.class,
+                () -> service.reserveTransfer(userId, walletId, UUID.randomUUID(), 6_000));
+
+        assertEquals(10_000L, available.getBalanceMinor());
+        verify(journal).balanceMinor(available);
+    }
+
 }
