@@ -69,14 +69,16 @@ See [Provider integrations](docs/PROVIDER-INTEGRATIONS.md) for dashboard setup, 
 
 See [API documentation](docs/API.md) for the generated OpenAPI/Swagger UI, health endpoints, rate limits and personal-data export.
 
-All private routes require a bearer token returned by registration or login. All user-owned resources are scoped to the authenticated user.
+All private routes require a bearer token returned by login. New registrations do not receive a session until the email address has been verified. All user-owned resources are scoped to the authenticated user.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/api/v1/health` | Health check |
 | GET | `/api/v1/profile/export` | Download the authenticated user's personal data export |
-| POST | `/api/v1/auth/register` | Register and issue access token |
-| POST | `/api/v1/auth/login` | Authenticate and issue access token |
+| POST | `/api/v1/auth/register` | Register and send an email verification link; no session is issued until verification |
+| POST | `/api/v1/auth/login` | Authenticate a verified email address and issue an access token |
+| POST | `/api/v1/auth/email-verification/request` | Send or resend an email verification link |
+| POST | `/api/v1/auth/email-verification/confirm` | Verify an email using its one-time token |
 | GET/POST/PUT/DELETE | `/api/v1/rules` and `/api/v1/rules/{id}` | Manage allocation rules |
 | POST | `/api/v1/allocations/preview` | Preview a split |
 | GET | `/api/v1/deposits` | List deposit records and allocation results |

@@ -14,6 +14,21 @@ After starting the API:
 
 The OpenAPI UI is public so developers can inspect the contract. Protected operations still require a valid PaySplit JWT. Use the **Authorize** control with the access token; do not paste the word `Bearer` unless the UI specifically requests it. Dojah and Flutterwave webhooks use provider signature verification instead of user JWTs.
 
+## Authentication and email verification
+
+New registrations create an unverified account and send a one-time verification link. Registration does not issue a bearer token. The user must open the link and then sign in before starting Basic Profile onboarding.
+
+| Method | Route | Purpose |
+|---|---|---|
+| POST | `/api/v1/auth/register` | Create an account and send its verification link; returns a message, not a JWT |
+| POST | `/api/v1/auth/email-verification/request` | Send or resend a verification link for an email address |
+| POST | `/api/v1/auth/email-verification/confirm` | Confirm the one-time token from the email link |
+| POST | `/api/v1/auth/login` | Authenticate a verified account and issue a JWT |
+
+Verification links expire after 24 hours and can only be used once. The resend endpoint returns a generic accepted response so it does not disclose whether an email address has an account. SMTP must be configured with `MAIL_HOST`, `MAIL_USERNAME` and `MAIL_PASSWORD`; registration returns HTTP 503 when the SMTP integration is not configured.
+
+Existing accounts are marked verified by the rollout migration so the new requirement does not lock out current users. Accounts registered after the migration must verify their email before login.
+
 ## Rate limits
 
 The API applies fixed-window, per-client-IP limits:

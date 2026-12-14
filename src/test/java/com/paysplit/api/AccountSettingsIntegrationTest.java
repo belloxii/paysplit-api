@@ -8,11 +8,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.paysplit.api.auth.AccountActionService;
+import com.paysplit.api.user.AppUserRepository;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -22,6 +25,37 @@ import org.springframework.test.web.servlet.MvcResult;
 class AccountSettingsIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
+    @Autowired AppUserRepository users;
+    @MockBean AccountActionService accountActions;
+
+    @Test
+    void registrationDoesNotIssueSessionAndLoginRequiresVerifiedEmail() throws Exception {
+        String email = "email-verification-" + UUID.randomUUID() + "@example.test";
+        MvcResult registration = mvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(
+                                new RegisterPayload("Verification Test", email, "very-secure-password"))))
+                .andExpect(status().isCreated()).andReturn();
+
+        JsonNode body = mapper.readTree(registration.getResponse().getContentAsString());
+        org.junit.jupiter.api.Assertions.assertTrue(body.hasNonNull("message"));
+        org.junit.jupiter.api.Assertions.assertFalse(body.has("accessToken"));
+
+        mvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new LoginPayload(email, "very-secure-password"))))
+                .andExpect(status().isForbidden());
+
+        var user = users.findByEmailIgnoreCase(email).orElseThrow();
+        user.markEmailVerified();
+        users.save(user);
+
+        mvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new LoginPayload(email, "very-secure-password"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty());
+    }
 
     @Test
     void profileAndNotificationPreferencesArePrivateAndPersisted() throws Exception {
@@ -90,8 +124,19 @@ class AccountSettingsIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(new RegisterPayload("Integration Test", email, "very-secure-password"))))
                 .andExpect(status().isCreated()).andReturn();
-        JsonNode json = mapper.readTree(result.getResponse().getContentAsString());
-        return json.get("accessToken").asText();
+        JsonNode registration = mapper.readTree(result.getResponse().getContentAsString());
+        org.junit.jupiter.api.Assertions.assertTrue(registration.hasNonNull("message"));
+        org.junit.jupiter.api.Assertions.assertFalse(registration.has("accessToken"));
+
+        var user = users.findByEmailIgnoreCase(email).orElseThrow();
+        user.markEmailVerified();
+        users.save(user);
+
+        MvcResult login = mvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new LoginPayload(email, "very-secure-password"))))
+                .andExpect(status().isOk()).andReturn();
+        return mapper.readTree(login.getResponse().getContentAsString()).get("accessToken").asText();
     }
     private String bearer(String token) { return "Bearer " + token; }
     private record RegisterPayload(String fullName, String email, String password) {}
