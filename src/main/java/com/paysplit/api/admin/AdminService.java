@@ -85,6 +85,7 @@ public class AdminService {
         this.transfers = transfers;
         this.virtualAccounts = virtualAccounts;
         this.wallets = wallets;
+        this.walletJournal = walletJournal;
         this.audit = audit;
         this.paymentIntents = paymentIntents;
         this.allocationRuns = allocationRuns;
