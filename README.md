@@ -135,3 +135,17 @@ The public HTTPS API hostname, Nginx reverse proxy and browser CORS path must be
 ## Related repository
 
 Frontend and project documentation: https://github.com/belloxii/paysplit
+
+
+## Database connection-pool tuning
+
+The API uses HikariCP with conservative defaults suitable for the current single-instance deployment and a pooled PostgreSQL endpoint. The defaults are configurable per environment:
+
+- `DB_POOL_MAX_SIZE` (default `10`)
+- `DB_POOL_MIN_IDLE` (default `2`)
+- `DB_POOL_CONNECTION_TIMEOUT_MS` (default `10000`)
+- `DB_POOL_IDLE_TIMEOUT_MS` (default `300000`)
+- `DB_POOL_MAX_LIFETIME_MS` (default `1500000`)
+- `DB_POOL_KEEPALIVE_MS` (default `240000`)
+
+Tune these against the database provider's connection limit and observed request concurrency. Do not increase the pool size without checking the database's available connection budget.
