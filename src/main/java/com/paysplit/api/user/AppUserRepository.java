@@ -18,12 +18,14 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     Optional<AppUser> findByEmailIgnoreCaseForUpdate(@Param("email") String email);
 
     boolean existsByEmailIgnoreCase(String email);
+    long countByRole(String role);
     Page<AppUser> findByEmailContainingIgnoreCaseOrFullNameContainingIgnoreCase(
             String email, String fullName, Pageable pageable);
 
     @Query("""
             select u from AppUser u
-            where (:query = '' or lower(u.email) like lower(concat('%', :query, '%'))
+            where u.role <> 'ADMIN'
+              and (:query = '' or lower(u.email) like lower(concat('%', :query, '%'))
                    or lower(u.fullName) like lower(concat('%', :query, '%')))
               and (:status = '' or
                    (:status = 'VERIFIED' and exists (

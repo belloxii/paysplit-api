@@ -99,7 +99,7 @@ public class AdminService {
     @Transactional(readOnly = true)
     public Overview overview(String adminEmail) {
         requireAdmin(adminEmail);
-        long total = users.count();
+        long total = users.countByRole("USER");
         long approved = kyc.countUsersByLatestStatus("APPROVED");
         long pendingVerification = kyc.countUsersByLatestStatus("NEEDS_REVIEW")
                 + kyc.countUsersByLatestStatus("IN_PROGRESS")

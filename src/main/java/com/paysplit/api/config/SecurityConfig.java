@@ -54,12 +54,26 @@ public class SecurityConfig {
                 .cors(cors -> {})
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authenticationProvider(authenticationProvider)
-                .exceptionHandling(errors -> errors.authenticationEntryPoint((request, response, exception) -> {
-                    log.warn("Unauthenticated request rejected: {} {} (bearer header present: {})",
-                            request.getMethod(), request.getRequestURI(),
-                            request.getHeader("Authorization") != null);
-                    response.sendError(org.springframework.http.HttpStatus.UNAUTHORIZED.value());
-                }))
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint((request, response, exception) -> {
+                            log.warn("Unauthenticated request rejected: {} {} (bearer header present: {})",
+                                    request.getMethod(), request.getRequestURI(),
+                                    request.getHeader("Authorization") != null);
+                            response.setStatus(org.springframework.http.HttpStatus.UNAUTHORIZED.value());
+                            response.setContentType("application/json");
+                            response.setCharacterEncoding("UTF-8");
+                            response.getWriter().write("{\"status\":401,\"error\":\"Unauthorized\","
+                                    + "\"code\":\"AUTHENTICATION_REQUIRED\","
+                                    + "\"message\":\"Your session has expired or is missing. Please sign in again.\"}");
+                        })
+                        .accessDeniedHandler((request, response, exception) -> {
+                            response.setStatus(org.springframework.http.HttpStatus.FORBIDDEN.value());
+                            response.setContentType("application/json");
+                            response.setCharacterEncoding("UTF-8");
+                            response.getWriter().write("{\"status\":403,\"error\":\"Forbidden\","
+                                    + "\"code\":\"ACCESS_DENIED\","
+                                    + "\"message\":\"You do not have permission to perform this action.\"}");
+                        }))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/error", "/api/v1/health", "/api/v1/auth/**",
                                 "/api/v1/webhooks/flutterwave", "/api/v1/webhooks/dojah/kyc",

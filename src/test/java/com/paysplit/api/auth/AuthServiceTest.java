@@ -41,6 +41,18 @@ class AuthServiceTest {
     }
 
     @Test
+    void invalidCredentialsReturnAnActionableMessage() {
+        when(authenticationManager.authenticate(any()))
+                .thenThrow(new org.springframework.security.authentication.BadCredentialsException("Bad credentials"));
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.login(new LoginRequest("wrong@example.com", "wrong-password", false)));
+
+        assertEquals(HttpStatus.UNAUTHORIZED, error.getStatusCode());
+        assertEquals("The email or password you entered is incorrect.", error.getReason());
+    }
+
+    @Test
     void registrationCreatesUnverifiedAccountAndRequestsVerificationWithoutIssuingSession() {
         when(users.existsByEmailIgnoreCase("new@example.com")).thenReturn(false);
         when(passwords.encode("long-password")).thenReturn("encoded");
@@ -56,13 +68,29 @@ class AuthServiceTest {
     }
 
     @Test
-    void duplicateEmailDoesNotCreateAnotherVerificationToken() {
-        when(users.existsByEmailIgnoreCase("used@example.com")).thenReturn(true);
+    void incompleteOtpRegistrationCanBeResumedByRequestingANewVerificationEmail() {
+        AppUser pending = new AppUser("used@example.com", "encoded", "Existing User");
+        when(users.findByEmailIgnoreCase("used@example.com")).thenReturn(Optional.of(pending));
+
+        RegistrationResponse response = service.register(
+                new RegisterRequest("Existing User", "USED@example.com", "long-password"));
+
+        assertTrue(response.message().contains("has not been verified yet"));
+        verify(accountActions).requestVerification("used@example.com");
+        verify(users, never()).save(any(AppUser.class));
+    }
+
+    @Test
+    void verifiedDuplicateEmailReturnsActionableConflict() {
+        AppUser existing = new AppUser("used@example.com", "encoded", "Existing User");
+        existing.markEmailVerified();
+        when(users.findByEmailIgnoreCase("used@example.com")).thenReturn(Optional.of(existing));
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
                 () -> service.register(new RegisterRequest("Existing User", "USED@example.com", "long-password")));
 
         assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        assertTrue(error.getReason().contains("Sign in or reset your password"));
         verify(accountActions, never()).requestVerification(anyString());
         verify(users, never()).save(any(AppUser.class));
     }

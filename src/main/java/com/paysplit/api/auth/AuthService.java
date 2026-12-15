@@ -46,8 +46,16 @@ public class AuthService {
     @Transactional
     public RegistrationResponse register(RegisterRequest request) {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
-        if (users.existsByEmailIgnoreCase(email)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists.");
+        AppUser existing = users.findByEmailIgnoreCase(email).orElse(null);
+        if (existing != null) {
+            if (!existing.isEmailVerified()) {
+                // An abandoned OTP flow can be resumed without creating a duplicate account.
+                accountActions.requestVerification(existing.getEmail());
+                return new RegistrationResponse(
+                        "This account has not been verified yet. We sent a new verification code and link to your email.");
+            }
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "An account with this email already exists. Sign in or reset your password instead.");
         }
 
         AppUser saved = users.save(new AppUser(
@@ -65,8 +73,14 @@ public class AuthService {
 
     public AuthResponse login(LoginRequest request) {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
-        var authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(email, request.password()));
+        org.springframework.security.core.Authentication authentication;
+        try {
+            authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(email, request.password()));
+        } catch (org.springframework.security.core.AuthenticationException exception) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                    "The email or password you entered is incorrect.");
+        }
         AppUser user = users.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         if (!user.isEmailVerified()) {
