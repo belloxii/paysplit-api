@@ -41,6 +41,18 @@ class AuthServiceTest {
     }
 
     @Test
+    void invalidCredentialsReturnAnActionableMessage() {
+        when(authenticationManager.authenticate(any()))
+                .thenThrow(new org.springframework.security.authentication.BadCredentialsException("Bad credentials"));
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.login(new LoginRequest("wrong@example.com", "wrong-password", false)));
+
+        assertEquals(HttpStatus.UNAUTHORIZED, error.getStatusCode());
+        assertEquals("The email or password you entered is incorrect.", error.getReason());
+    }
+
+    @Test
     void registrationCreatesUnverifiedAccountAndRequestsVerificationWithoutIssuingSession() {
         when(users.existsByEmailIgnoreCase("new@example.com")).thenReturn(false);
         when(passwords.encode("long-password")).thenReturn("encoded");
