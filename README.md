@@ -7,11 +7,12 @@ Java/Spring Boot API for PaySplit's income allocation, identity verification, co
 ## Deployment status
 
 - **Live frontend:** https://paysplit-finance.vercel.app/
-- **Backend host:** AWS EC2 (Ubuntu); the Spring Boot service runs under systemd and listens internally on port 8080.
-- **Database:** Neon PostgreSQL. The deployed application connected successfully; Flyway validated 40 migrations and applied migrations 39 and 40, bringing the schema to version 40.
-- **Public API URL:** Not yet confirmed. Nginx is installed, but its public reverse-proxy and HTTPS configuration still need to be completed and tested.
+- **Backend host:** AWS EC2 (Ubuntu); the executable Spring Boot JAR is managed by the `paysplit` systemd service and listens on port 8080.
+- **Database:** Neon PostgreSQL. On 15 December 2026 the service connected successfully; Flyway validated 41 migrations and reported schema version 41 up to date.
+- **Health:** `curl -i http://localhost:8080/actuator/health` returned HTTP 200 with status `UP`.
+- **Browser integration:** The Vercel frontend is deployed, but the Vercel-to-API CORS/preflight path has previously failed and must be re-tested before calling the full deployment operational.
 
-Do not configure the HTTPS Vercel frontend to call the EC2 IP over plain HTTP. Finish the API domain, Nginx proxy and TLS certificate first, then set the frontend API base URL and backend CORS allowlist.
+Use HTTPS for browser traffic from the HTTPS Vercel frontend. Confirm the configured API origin and exact backend CORS allowlist; a successful localhost health check does not establish public browser connectivity.
 
 ## Stack
 
@@ -128,9 +129,11 @@ The route list below is a high-level index; consult the API documentation and co
 
 ## Important sandbox and deployment limitations
 
-Provider integration code is present, but successful sandbox round trips still require account-specific Flutterwave and Dojah credentials, a published Dojah widget, configured webhook subscriptions and successful end-to-end verification. Dynamic virtual accounts are temporary; a separate permanent static NGN account is available after approved KYC and explicit consent, subject to the merchant having static-account capability enabled.
+Provider integration code is present. Account-specific Flutterwave and Dojah credentials, published Dojah widget configuration, webhook subscriptions and end-to-end sandbox verification remain acceptance dependencies. Dynamic virtual accounts are temporary; a reusable static NGN salary account is available after approved KYC and explicit consent, subject to merchant capability.
 
-The public HTTPS API hostname, Nginx reverse proxy and browser CORS path must be verified before the Vercel frontend can use this deployment. Do not enable live funds until provider sandbox tests, duplicate/retry tests, webhook reconciliation, transfer reversal handling, security review and operational controls are complete.
+The backend process and database are healthy on EC2, but the live Vercel browser-to-API CORS path has previously failed and remains a deployment acceptance item. Do not enable live funds until provider sandbox tests, duplicate/retry tests, webhook reconciliation, transfer reversal handling, security review and operational controls are complete.
+
+The frontend repository's admin workspace includes role-restricted user inspection, KYC review and sandbox salary pay-in tools. Self-service account deletion is not yet documented as implemented; users currently have a personal-data export capability.
 
 ## Related repository
 
