@@ -18,6 +18,7 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     Optional<AppUser> findByEmailIgnoreCaseForUpdate(@Param("email") String email);
 
     boolean existsByEmailIgnoreCase(String email);
+    long countByRole(String role);
     Page<AppUser> findByEmailContainingIgnoreCaseOrFullNameContainingIgnoreCase(
             String email, String fullName, Pageable pageable);
 
