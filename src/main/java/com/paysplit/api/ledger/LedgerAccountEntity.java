@@ -19,6 +19,17 @@ public class LedgerAccountEntity {
     @Column(name = "system_account", nullable = false) private boolean systemAccount;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     protected LedgerAccountEntity() {}
+    public LedgerAccountEntity(String accountCode, String name, String accountType, String currency,
+            UUID walletAccountId, boolean systemAccount) {
+        this.id = UUID.randomUUID();
+        this.accountCode = accountCode;
+        this.name = name;
+        this.accountType = accountType;
+        this.currency = currency;
+        this.walletAccountId = walletAccountId;
+        this.systemAccount = systemAccount;
+        this.createdAt = Instant.now();
+    }
     public UUID getId() { return id; }
     public String getAccountCode() { return accountCode; }
     public String getName() { return name; }

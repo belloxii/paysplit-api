@@ -225,6 +225,7 @@ public class FlutterwaveTransferService {
             }
             if ("SUCCESSFUL".equalsIgnoreCase(providerStatus)) {
                 transfer.markSuccessful(Long.toString(transferId));
+                wallets.settleTransfer(transfer.getId(), transfer.getAmountMinor());
                 updateAllocationEntry(transfer, "TRANSFER_SUCCESSFUL");
                 notifications.create(transfer.getUserId(), "TRANSFER", "Transfer successful",
                         "Your bank transfer has been confirmed by Flutterwave.");

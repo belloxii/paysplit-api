@@ -64,6 +64,12 @@ public class WalletService {
         this.allocationEntries = allocationEntries; this.kycSessions = kycSessions;
     }
 
+    private WalletJournalService journal;
+
+    /** Setter injection keeps the unit-test constructors small; Spring always provides this. */
+    @Autowired
+    public void setJournal(WalletJournalService journal) { this.journal = journal; }
+
     @Transactional
     public void postVerifiedDeposit(UUID userId, DepositEntity deposit,
             AllocationRunEntity run, List<AllocationEntryEntity> allocations) {
@@ -72,6 +78,7 @@ public class WalletService {
         ledger.save(new WalletLedgerEntryEntity(userId, available.getId(), "CREDIT",
                 deposit.getAmountMinor(), "DEPOSIT", deposit.getId(),
                 "deposit:" + deposit.getId() + ":available-credit", "Verified Flutterwave deposit"));
+        if (journal != null) journal.collection(available, deposit.getId(), deposit.getAmountMinor());
 
         boolean pendingTransfers = false;
         for (AllocationEntryEntity allocation : allocations) {
@@ -88,6 +95,8 @@ public class WalletService {
                 ledger.save(new WalletLedgerEntryEntity(userId, payoutHold.getId(), "CREDIT",
                         allocation.getAmountMinor(), "ALLOCATION", allocation.getId(),
                         holdReference + ":credit", "Hold funds for beneficiary payout"));
+                if (journal != null) journal.move(available, payoutHold, "ALLOCATION", allocation.getId(),
+                        holdReference, allocation.getAmountMinor());
                 allocation.markPendingTransfer();
                 pendingTransfers = true;
                 continue;
@@ -117,6 +126,8 @@ public class WalletService {
                     allocation.getAmountMinor(), "ALLOCATION", allocation.getId(),
                     "deposit:" + deposit.getId() + ":allocation:" + allocation.getId() + ":credit",
                     "Savings allocation from verified deposit"));
+            if (journal != null) journal.move(available, savings, "ALLOCATION", allocation.getId(),
+                    "deposit:" + deposit.getId() + ":allocation:" + allocation.getId(), allocation.getAmountMinor());
             allocation.markPosted();
         }
         if (pendingTransfers) run.markPendingTransfers(); else run.markPosted();
@@ -152,6 +163,7 @@ public class WalletService {
         ledger.save(new WalletLedgerEntryEntity(userId, account.getId(), "DEBIT",
                 amountMinor, "TRANSFER", transferId, "transfer:" + transferId + ":reserve",
                 "Reserve funds for bank transfer"));
+        if (journal != null) journal.reserve(account, transferId, amountMinor);
     }
 
     @Transactional
@@ -164,6 +176,13 @@ public class WalletService {
         ledger.save(new WalletLedgerEntryEntity(userId, refundTarget.getId(), "CREDIT",
                 amountMinor, "TRANSFER", transferId, "transfer:" + transferId + ":refund",
                 "Refund failed bank transfer to " + refundTarget.getName()));
+        if (journal != null) journal.refund(refundTarget, transferId, amountMinor);
+    }
+
+    /** The money has left PaySplit: no wallet changes, only the payout liability is cleared. */
+    @Transactional
+    public void settleTransfer(UUID transferId, long amountMinor) {
+        if (journal != null) journal.settle(transferId, amountMinor);
     }
 
 
@@ -242,6 +261,8 @@ public class WalletService {
                 ledger.save(new WalletLedgerEntryEntity(user.getId(), payoutHold.getId(), "CREDIT",
                         line.amountMinor(), "ALLOCATION", payout.getId(), reference + ":credit",
                         "Hold funds for manual beneficiary payout"));
+                if (journal != null) journal.move(available, payoutHold, "ALLOCATION", payout.getId(),
+                        reference, line.amountMinor());
                 continue;
             }
             WalletAccountEntity savings;
@@ -270,6 +291,8 @@ public class WalletService {
                     line.amountMinor(), "MANUAL_ALLOCATION", run.getId(),
                     "manual:" + run.getId() + ":" + entry.getId() + ":credit",
                     "Manual savings allocation"));
+            if (journal != null) journal.move(available, savings, "MANUAL_ALLOCATION", run.getId(),
+                    "manual:" + run.getId() + ":" + entry.getId(), line.amountMinor());
         }
         if (hasBeneficiaryPayouts) {
             run.markPendingTransfers();
