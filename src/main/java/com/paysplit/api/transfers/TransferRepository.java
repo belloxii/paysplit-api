@@ -50,4 +50,15 @@ public interface TransferRepository extends JpaRepository<TransferEntity, UUID> 
     Page<TransferEntity> findAllByUserIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDesc(
             UUID userId, Instant from, Instant to, Pageable pageable);
     long countByStatus(String status);
+
+    @Query(value = """
+            select to_char(date_trunc('month', created_at), 'YYYY-MM') as month,
+                   coalesce(sum(amount_minor), 0) as "amountMinor"
+            from payout_transfer
+            where user_id = :userId and status = 'SUCCESSFUL' and created_at >= :from
+            group by date_trunc('month', created_at)
+            order by date_trunc('month', created_at)
+            """, nativeQuery = true)
+    List<com.paysplit.api.dashboard.DashboardMonthlyAmount> monthlySuccessfulTransfers(
+            @Param("userId") UUID userId, @Param("from") Instant from);
 }
