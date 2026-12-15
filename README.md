@@ -7,10 +7,11 @@ Java/Spring Boot API for PaySplit's income allocation, identity verification, co
 ## Deployment status
 
 - **Live frontend:** https://paysplit-finance.vercel.app/
-- **Backend host:** AWS EC2 (Ubuntu); the executable Spring Boot JAR is managed by the `paysplit` systemd service and listens on port 8080.
+- **Backend host:** AWS EC2 (Ubuntu), public IP `13.61.215.62`; the executable Spring Boot JAR is managed by the `paysplit` systemd service and listens internally on port 8080.
+- **Intended API base URL:** `https://13.61.215.62/api/v1` (verify public HTTPS certificate and CORS before treating it as operational).
 - **Database:** Neon PostgreSQL. On 15 December 2026 the service connected successfully; Flyway validated 41 migrations and reported schema version 41 up to date.
 - **Health:** `curl -i http://localhost:8080/actuator/health` returned HTTP 200 with status `UP`.
-- **Browser integration:** The Vercel frontend is deployed, but the Vercel-to-API CORS/preflight path has previously failed and must be re-tested before calling the full deployment operational.
+- **Browser integration:** The Vercel frontend is deployed and is intended to call `https://13.61.215.62/api/v1`; the Vercel-to-API CORS/preflight path has previously failed and must be re-tested before calling the full deployment operational.
 
 Use HTTPS for browser traffic from the HTTPS Vercel frontend. Confirm the configured API origin and exact backend CORS allowlist; a successful localhost health check does not establish public browser connectivity.
 
