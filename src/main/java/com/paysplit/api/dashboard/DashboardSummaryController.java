@@ -13,7 +13,6 @@ import com.paysplit.api.user.AppUserRepository;
 import com.paysplit.api.user.UserProfileService;
 import com.paysplit.api.wallet.WalletService;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.TextStyle;
