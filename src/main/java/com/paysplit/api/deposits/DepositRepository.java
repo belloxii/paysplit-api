@@ -87,4 +87,18 @@ public interface DepositRepository extends JpaRepository<DepositEntity, UUID> {
     Page<DepositEntity> findAllByUserIdAndReceivedAtGreaterThanEqualAndReceivedAtLessThanOrderByReceivedAtDesc(
             UUID userId, Instant from, Instant to, Pageable pageable);
 
+    @Query(value = """
+            select to_char(date_trunc('month', received_at), 'YYYY-MM') as month,
+                   coalesce(sum(amount_minor), 0) as "amountMinor"
+            from deposit
+            where user_id = :userId
+              and source in ('FLUTTERWAVE', 'FLUTTERWAVE_ADMIN_TEST')
+              and status = 'SUCCESSFUL'
+              and received_at >= :from
+            group by date_trunc('month', received_at)
+            order by date_trunc('month', received_at)
+            """, nativeQuery = true)
+    List<com.paysplit.api.dashboard.DashboardMonthlyAmount> monthlyVerifiedDeposits(
+            @Param("userId") UUID userId, @Param("from") Instant from);
+
 }
