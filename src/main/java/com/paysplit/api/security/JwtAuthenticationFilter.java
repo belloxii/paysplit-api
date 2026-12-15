@@ -10,6 +10,7 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.User;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.slf4j.Logger;
@@ -23,15 +24,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
 
     private final JwtService jwtService;
-    private final PaySplitUserDetailsService userDetailsService;
     private final AppUserRepository users;
 
     public JwtAuthenticationFilter(
             JwtService jwtService,
-            PaySplitUserDetailsService userDetailsService,
             AppUserRepository users) {
         this.jwtService = jwtService;
-        this.userDetailsService = userDetailsService;
         this.users = users;
     }
 
@@ -50,8 +48,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             String email = jwtService.extractUsername(token);
             if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                UserDetails user = userDetailsService.loadUserByUsername(email);
                 var account = users.findByEmailIgnoreCase(email).orElseThrow();
+                UserDetails user = User.withUsername(account.getEmail())
+                        .password(account.getPasswordHash())
+                        .roles(account.getRole())
+                        .build();
                 boolean issuedAfterPasswordChange = account.getPasswordChangedAt() == null
                         || !jwtService.extractIssuedAt(token).isBefore(account.getPasswordChangedAt());
                 if (!issuedAfterPasswordChange) {

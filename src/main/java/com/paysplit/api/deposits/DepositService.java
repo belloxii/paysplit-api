@@ -179,16 +179,24 @@ public class DepositService {
         Page<DepositEntity> result = deposits.searchUserDeposits(userId,
                 status == null ? "" : status.trim(), query == null ? "" : query.trim(),
                 fromInstant, toInstant, pageable);
-        return PageResponse.from(result.map(this::toResponse));
+        return new PageResponse<>(toResponses(result.getContent()), result.getNumber(),
+                result.getSize(), result.getTotalElements(), result.getTotalPages(), result.isLast());
     }
 
     @Transactional(readOnly = true)
     public List<DepositResponse> list(String email) {
         UUID userId = requireUser(email).getId();
-        return deposits.findAllByUserIdOrderByReceivedAtDesc(userId)
-                .stream()
-                .map(this::toResponse)
-                .toList();
+        return toResponses(deposits.findAllByUserIdOrderByReceivedAtDesc(userId));
+    }
+
+    @Transactional(readOnly = true)
+    public List<DepositResponse> recent(String email, int size) {
+        if (size < 1 || size > 20) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Recent deposit size must be between 1 and 20.");
+        }
+        UUID userId = requireUser(email).getId();
+        return toResponses(deposits.findAllByUserIdOrderByReceivedAtDesc(userId,
+                PageRequest.of(0, size)).getContent());
     }
 
 
@@ -284,6 +292,25 @@ public class DepositService {
         List<AllocationEntryEntity> allocationEntries =
                 entries.findAllByAllocationRunIdOrderByCreatedAtAsc(run.getId());
         return toResponse(deposit, run, allocationEntries);
+    }
+
+    private List<DepositResponse> toResponses(List<DepositEntity> depositsToMap) {
+        if (depositsToMap.isEmpty()) return List.of();
+        List<UUID> depositIds = depositsToMap.stream().map(DepositEntity::getId).toList();
+        Map<UUID, AllocationRunEntity> runsByDeposit = runs.findAllByDepositIdIn(depositIds).stream()
+                .collect(java.util.stream.Collectors.toMap(AllocationRunEntity::getDepositId, run -> run));
+        List<UUID> runIds = runsByDeposit.values().stream().map(AllocationRunEntity::getId).toList();
+        if (runIds.size() != depositIds.size()) {
+            throw new IllegalStateException("A deposit allocation record is missing.");
+        }
+        Map<UUID, List<AllocationEntryEntity>> entriesByRun = entries
+                .findAllByAllocationRunIdInOrderByCreatedAtAsc(runIds).stream()
+                .collect(java.util.stream.Collectors.groupingBy(AllocationEntryEntity::getAllocationRunId));
+        return depositsToMap.stream().map(deposit -> {
+            AllocationRunEntity run = runsByDeposit.get(deposit.getId());
+            if (run == null) throw new IllegalStateException("Deposit allocation record is missing.");
+            return toResponse(deposit, run, entriesByRun.getOrDefault(run.getId(), List.of()));
+        }).toList();
     }
 
     private DepositResponse toResponse(
