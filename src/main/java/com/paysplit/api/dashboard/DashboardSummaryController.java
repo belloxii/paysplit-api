@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.annotation.Transactional;
 
 @RestController
 @RequestMapping("/api/v1/dashboard")
@@ -66,6 +67,7 @@ public class DashboardSummaryController {
     }
 
     @GetMapping("/summary")
+    @Transactional(readOnly = true)
     public DashboardSummaryResponse summary(@AuthenticationPrincipal UserDetails principal) {
         String email = principal.getUsername();
         AppUser user = users.findByEmailIgnoreCase(email)
