@@ -78,7 +78,7 @@ See [Provider integrations](docs/PROVIDER-INTEGRATIONS.md) for dashboard setup, 
 
 ## API
 
-See [API documentation](docs/API.md) for the generated OpenAPI/Swagger UI, health endpoints, rate limits and personal-data export.
+Start with the full [API reference](docs/API.md). It documents the endpoint catalogue, authentication, request examples, pagination, idempotency, webhooks, admin routes, errors, configuration and financial safety rules. The running application also exposes [Swagger UI](/swagger-ui.html), [OpenAPI JSON](/api-docs) and [OpenAPI YAML](/api-docs.yaml) on its host; these interactive/schema URLs are relative to the backend origin and are available after the API is running locally or on a verified deployment.
 
 All private routes require a bearer token returned by login. New registrations receive a six-digit email verification code and an alternative one-time magic link. Either method verifies the address; neither issues a session until verification succeeds. All user-owned resources are scoped to the authenticated user.
 
