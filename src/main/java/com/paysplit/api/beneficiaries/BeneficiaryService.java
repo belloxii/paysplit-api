@@ -124,7 +124,13 @@ public class BeneficiaryService {
             String status = providerResponse == null ? "" : providerResponse.path("status").asText();
             String providerId = data == null ? "" : data.path("id").asText("");
             if (!"success".equalsIgnoreCase(status) || providerId.isBlank()) {
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Flutterwave did not create the beneficiary.");
+                String providerMessage = providerResponse == null ? "" : safeProviderMessage(
+                        providerResponse.path("message").asText(""));
+                log.warn("Flutterwave beneficiary creation returned an unexpected response (status={}, providerIdPresent={}, message={}).",
+                        status.isBlank() ? "[missing]" : status, !providerId.isBlank(),
+                        providerMessage.isBlank() ? "[no provider message]" : providerMessage);
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                        "Flutterwave did not confirm beneficiary creation. Check the backend logs and retry.");
             }
             BeneficiaryEntity entity = beneficiaries.save(new BeneficiaryEntity(user.getId(),
                     providerId, resolved.bankCode(), resolved.bankName(), resolved.accountName(),
@@ -133,8 +139,34 @@ public class BeneficiaryService {
                     Map.of("provider", "FLUTTERWAVE", "providerId", providerId,
                             "bankCode", resolved.bankCode(), "category", entity.getCategory()));
             return response(entity);
+        } catch (HttpStatusCodeException exception) {
+            int providerStatus = exception.getStatusCode().value();
+            String providerDetail = providerErrorDetail(exception.getResponseBodyAsString());
+            log.warn("Flutterwave beneficiary creation failed with HTTP status {}.{}",
+                    providerStatus, providerDetail.isBlank() ? "" : providerDetail);
+            if (providerStatus == 400 || providerStatus == 404 || providerStatus == 422) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Flutterwave rejected the beneficiary details or registration request." + providerDetail,
+                        exception);
+            }
+            if (providerStatus == 401 || providerStatus == 403) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Flutterwave rejected the backend API credentials. Check the configured secret key and environment."
+                                + providerDetail, exception);
+            }
+            if (providerStatus == 429) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Flutterwave is rate-limiting beneficiary registration. Wait briefly and retry.", exception);
+            }
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Flutterwave could not register the beneficiary (provider HTTP " + providerStatus + "). Retry shortly."
+                            + providerDetail, exception);
         } catch (RestClientException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unable to save the verified beneficiary.", exception);
+            log.warn("Flutterwave beneficiary registration request could not be completed ({}).",
+                    exception.getClass().getSimpleName());
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "PaySplit could not complete beneficiary registration with Flutterwave. Check backend connectivity and retry.",
+                    exception);
         }
     }
 
