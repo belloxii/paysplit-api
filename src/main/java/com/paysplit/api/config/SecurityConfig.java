@@ -22,7 +22,8 @@ import org.slf4j.LoggerFactory;
 @Configuration
 public class SecurityConfig {
     private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
-    @Bean PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(12); }
+    @Bean PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(bcryptStrength); }
+    @Value("${app.security.bcrypt-strength:10}") private int bcryptStrength;
 
     @Bean
     AuthenticationProvider authenticationProvider(UserDetailsService userDetailsService,

@@ -20,6 +20,11 @@ public class PaySplitUserDetailsService implements UserDetailsService {
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
         AppUser user = users.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new UsernameNotFoundException("Account not found."));
+        return toUserDetails(user);
+    }
+
+    /** Builds the principal from an already-loaded account so callers need no second query. */
+    public UserDetails toUserDetails(AppUser user) {
         return User.withUsername(user.getEmail())
                 .password(user.getPasswordHash())
                 .roles(user.getRole())

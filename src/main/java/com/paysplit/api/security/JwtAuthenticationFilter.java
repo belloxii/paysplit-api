@@ -50,8 +50,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             String email = jwtService.extractUsername(token);
             if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                UserDetails user = userDetailsService.loadUserByUsername(email);
-                var account = users.findByEmailIgnoreCase(email).orElseThrow();
+                // One database lookup per request: the same row supplies both the principal
+                // and the password-change timestamp.
+                var account = users.findByEmailIgnoreCase(email)
+                        .orElseThrow(() -> new org.springframework.security.core.userdetails
+                                .UsernameNotFoundException("Account not found."));
+                UserDetails user = userDetailsService.toUserDetails(account);
                 boolean issuedAfterPasswordChange = account.getPasswordChangedAt() == null
                         || !jwtService.extractIssuedAt(token).isBefore(account.getPasswordChangedAt());
                 if (!issuedAfterPasswordChange) {

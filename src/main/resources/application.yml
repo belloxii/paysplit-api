@@ -11,6 +11,17 @@ spring:
     username: ${DB_USERNAME:paysplit}
     password: ${DB_PASSWORD:paysplit_local_only}
     driver-class-name: org.postgresql.Driver
+    # Small, warm pool sized for a pooled Neon endpoint; a keep-alive stops idle
+    # connections being dropped, so the first request after a pause is not slow.
+    hikari:
+      pool-name: paysplit
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      connection-timeout: ${DB_POOL_CONNECTION_TIMEOUT_MS:10000}
+      validation-timeout: 5000
+      idle-timeout: ${DB_POOL_IDLE_TIMEOUT_MS:300000}
+      max-lifetime: ${DB_POOL_MAX_LIFETIME_MS:1500000}
+      keepalive-time: ${DB_POOL_KEEPALIVE_MS:240000}
   jpa:
     open-in-view: false
     hibernate:
@@ -19,6 +30,8 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+        # Load related rows for a whole list in a few queries instead of one per row.
+        default_batch_fetch_size: 100
   servlet:
     multipart:
       max-file-size: 5MB
@@ -39,6 +52,10 @@ spring:
             enable: ${MAIL_SMTP_STARTTLS:true}
           ssl:
             enable: ${MAIL_SMTP_SSL_ENABLE:false}
+          # Fail fast if the SMTP host is unreachable instead of holding a thread.
+          connectiontimeout: 10000
+          timeout: 10000
+          writetimeout: 10000
         transport:
           protocol: smtp
 
