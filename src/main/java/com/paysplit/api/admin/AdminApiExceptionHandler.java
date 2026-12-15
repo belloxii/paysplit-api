@@ -5,6 +5,8 @@ import java.time.Instant;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -15,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
  * Returns actionable, non-sensitive reasons for administrator API conflicts.
  * Provider identity numbers and webhook payloads are never included.
  */
+@Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = AdminController.class)
 public class AdminApiExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(AdminApiExceptionHandler.class);
