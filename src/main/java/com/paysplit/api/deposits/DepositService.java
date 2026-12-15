@@ -287,7 +287,11 @@ public class DepositService {
     }
 
     private DepositResponse toResponse(DepositEntity deposit) {
-        return toResponses(List.of(deposit)).get(0);
+        AllocationRunEntity run = runs.findByDepositId(deposit.getId())
+                .orElseThrow(() -> new IllegalStateException("Deposit allocation record is missing."));
+        List<AllocationEntryEntity> allocationEntries =
+                entries.findAllByAllocationRunIdOrderByCreatedAtAsc(run.getId());
+        return toResponse(deposit, run, allocationEntries);
     }
 
     private List<DepositResponse> toResponses(List<DepositEntity> depositsToMap) {
@@ -296,6 +300,9 @@ public class DepositService {
         Map<UUID, AllocationRunEntity> runsByDeposit = runs.findAllByDepositIdIn(depositIds).stream()
                 .collect(java.util.stream.Collectors.toMap(AllocationRunEntity::getDepositId, run -> run));
         List<UUID> runIds = runsByDeposit.values().stream().map(AllocationRunEntity::getId).toList();
+        if (runIds.size() != depositIds.size()) {
+            throw new IllegalStateException("A deposit allocation record is missing.");
+        }
         Map<UUID, List<AllocationEntryEntity>> entriesByRun = entries
                 .findAllByAllocationRunIdInOrderByCreatedAtAsc(runIds).stream()
                 .collect(java.util.stream.Collectors.groupingBy(AllocationEntryEntity::getAllocationRunId));
