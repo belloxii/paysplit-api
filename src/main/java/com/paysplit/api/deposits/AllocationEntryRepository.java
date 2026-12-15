@@ -14,6 +14,8 @@ public interface AllocationEntryRepository extends JpaRepository<AllocationEntry
 
     List<AllocationEntryEntity> findAllByAllocationRunIdOrderByCreatedAtAsc(UUID allocationRunId);
 
+    List<AllocationEntryEntity> findAllByAllocationRunIdInOrderByCreatedAtAsc(List<UUID> allocationRunIds);
+
     List<AllocationEntryEntity> findTop50ByStatusAndDestinationTypeOrderByCreatedAtAsc(
             String status, String destinationType);
 
