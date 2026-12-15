@@ -193,6 +193,18 @@ public class FlutterwaveTransferService {
                 .map(TransferResponse::from).toList();
     }
 
+    @Transactional(readOnly = true)
+    public java.util.List<TransferResponse> recent(String email, int size) {
+        if (size < 1 || size > 20) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Recent transfer size must be between 1 and 20.");
+        }
+        UUID userId = users.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED)).getId();
+        return transfers.findAllByUserIdOrderByCreatedAtDesc(userId,
+                org.springframework.data.domain.PageRequest.of(0, size)).getContent()
+                .stream().map(TransferResponse::from).toList();
+    }
+
     @Transactional
     public void verifyWebhook(String reference, long transferId) {
         if (reference == null || reference.isBlank() || transferId <= 0) return;
