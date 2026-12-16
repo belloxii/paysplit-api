@@ -33,8 +33,8 @@ public interface PaymentIntentRepository extends JpaRepository<PaymentIntentEnti
                    or exists (select u.id from AppUser u where u.id = p.userId
                               and (lower(u.email) like lower(concat('%', :query, '%'))
                                    or lower(u.fullName) like lower(concat('%', :query, '%')))))
-              and (:from is null or p.createdAt >= :from)
-              and (:to is null or p.createdAt < :to)
+              and (cast(:from as java.time.Instant) is null or p.createdAt >= :from)
+              and (cast(:to as java.time.Instant) is null or p.createdAt < :to)
             """)
     Page<PaymentIntentEntity> searchAdmin(@Param("status") String status,
             @Param("query") String query, @Param("from") Instant from,
